@@ -1,0 +1,218 @@
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from game import data as D  # noqa: E402
+from game.engine import GameError, Room, monthly_cashflow, passive_income, total_expenses  # noqa: E402
+
+
+def make_room(n=3, mode="full", seed=1):
+    room = Room("TEST", seed=seed)
+    players = [room.add_player(f"p{i}") for i in range(n)]
+    room.act(players[0]["id"], {"type": "setSettings", "mode": mode})
+    room.act(players[0]["id"], {"type": "start"})
+    return room
+
+
+def play_turn(room, rng):
+    """현재 플레이어가 가능한 행동 중 하나를 골라 차례를 끝까지 진행한다."""
+    for _ in range(20):
+        if room.status != "playing":
+            return
+        p = room.current
+        pid = p["id"]
+        ph = room.phase
+        if ph == "roll":
+            room.act(pid, {"type": "roll", "dice": 2 if p["charityTurns"] > 0 and rng.random() < .5 else 1})
+        elif ph == "chooseDeal":
+            room.act(pid, {"type": "chooseDeal", "size": rng.choice(["small", "small", "big"])})
+        elif ph == "deal":
+            c = room.card
+            if rng.random() < .7:
+                room.act(pid, {"type": "buy", "qty": rng.choice([10, 50, 100])} if c["type"] == "stock" else {"type": "buy"})
+            else:
+                room.act(pid, {"type": "pass"})
+        elif ph == "dealDone":
+            for q in room.players:
+                have = q.get("stocks", {}).get(room.card["symbol"], 0)
+                if have and room.card["price"] >= 4:
+                    room.act(q["id"], {"type": "sellStock", "qty": have})
+            room.act(pid, {"type": "endTurn"})
+        elif ph == "market":
+            c = room.card
+            if c["type"] == "offer":
+                for q in list(room.players):
+                    for a in [a for a in q.get("assets", []) if a["kind"] == c["kind"]]:
+                        if room.phase == "market" and c["price"] - a["mortgage"] > 0:
+                            room.act(q["id"], {"type": "sellAsset", "asset": a["id"]})
+            if room.status == "playing" and room.current["id"] == pid and room.phase in ("market", "end"):
+                room.act(pid, {"type": "endTurn"})
+        elif ph == "charity":
+            room.act(pid, {"type": rng.choice(["donate", "skipCharity"])})
+        elif ph == "fastAction":
+            if p["cash"] >= room.card["cost"]:
+                room.act(pid, {"type": "fastBuy"})
+            if room.status == "playing" and room.phase in ("fastAction", "end"):
+                room.act(pid, {"type": "endTurn"})
+        elif ph == "end":
+            # 가끔 빚을 갚는다
+            for key, loan in list(p["loans"].items()) if p["track"] == "rat" else []:
+                if p["cash"] > loan["debt"] + 500:
+                    room.act(pid, {"type": "repay", "loan": key})
+            room.act(pid, {"type": "endTurn"})
+        if room.status != "playing" or room.current["id"] != pid or room.log[-1]["k"] == "turn":
+            return
+    raise AssertionError(f"차례가 끝나지 않음: phase={room.phase}")
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_random_games_finish_without_errors(seed):
+    rng = random.Random(seed)
+    room = make_room(n=rng.randint(1, 6), mode=rng.choice(["full", "escape"]), seed=seed)
+    for _ in range(3000):
+        if room.status != "playing":
+            break
+        play_turn(room, rng)
+    state = room.state()
+    assert "token" not in str(state["players"])
+    if room.status == "ended":
+        assert room.winner_id is not None
+        assert state["ranking"][0] == room.winner_id
+
+
+def test_start_values():
+    room = make_room(n=2)
+    for p in room.players:
+        job = next(j for j in D.JOBS if j["id"] == p["jobId"])
+        assert p["cash"] == job["savings"] + monthly_cashflow(p)
+        assert passive_income(p) == 0
+        assert p["dream"]
+
+
+def test_only_current_player_can_roll():
+    room = make_room(n=2)
+    other = room.players[1]
+    with pytest.raises(GameError):
+        room.act(other["id"], {"type": "roll"})
+
+
+def test_buy_asset_with_auto_loan_and_escape_mode():
+    room = make_room(n=2, mode="escape")
+    p = room.current
+    p["cash"] = 100
+    room.phase = "deal"
+    room.card = dict(D.BIG_DEALS[0], deck="big")
+    room.act(p["id"], {"type": "buy"})
+    card = D.BIG_DEALS[0]
+    assert p["bankLoan"] == card["down"] - 100  # 모자란 만큼 100 단위로 빌림
+    assert p["cash"] == 0
+    assert p["assets"][0]["mortgage"] == card["cost"] - card["down"]
+    # 불로소득을 크게 만들면 탈출 → 승리
+    p["assets"][0]["cf"] = total_expenses(p) + 1
+    room.act(p["id"], {"type": "endTurn"})
+    assert room.status == "ended" and room.winner_id == p["id"]
+
+
+def test_escape_to_fast_track_and_win_by_dream():
+    room = make_room(n=2, mode="full")
+    p = room.current
+    p["assets"].append({"id": 999, "kind": "multi", "name": "x", "cost": 1, "mortgage": 0, "cf": 10000})
+    room.phase = "end"
+    room.act(p["id"], {"type": "endTurn"})
+    assert p["track"] == "fast"
+    assert p["fast"]["cf"] == 10000 * D.FAST_MULTIPLIER
+    # 꿈 칸에 세워 놓고 사기
+    idx = next(i for i, s in enumerate(D.FAST_BOARD) if s.get("dream") == p["dream"])
+    room.turn = room.players.index(p)
+    p["pos"] = (idx - 2) % len(D.FAST_BOARD)
+    room.rng.randint = lambda a, b: 1  # 주사위 1+1
+    room.phase = "roll"
+    room.act(p["id"], {"type": "roll"})
+    assert room.phase == "fastAction"
+    p["cash"] = 10 ** 7
+    room.act(p["id"], {"type": "fastBuy"})
+    assert room.status == "ended" and room.end_reason == "dream"
+
+
+def test_stock_sell_by_other_player_and_market_sale():
+    room = make_room(n=2)
+    a, b = room.players
+    room.turn = 0
+    room.phase = "deal"
+    room.card = {"type": "stock", "symbol": "HB", "price": 5, "deck": "small"}
+    b["stocks"]["HB"] = 100
+    room.act(b["id"], {"type": "sellStock", "qty": 40})
+    assert b["stocks"]["HB"] == 60
+    with pytest.raises(GameError):
+        room.act(b["id"], {"type": "sellStock", "qty": 61})
+    # 시장 매수 제안
+    b["assets"].append({"id": 77, "kind": "land", "name": "땅", "cost": 2000, "mortgage": 0, "cf": 0})
+    room.phase = "market"
+    room.card = {"type": "offer", "kind": "land", "price": 8000, "deck": "market"}
+    cash = b["cash"]
+    room.act(b["id"], {"type": "sellAsset", "asset": 77})
+    assert b["cash"] == cash + 8000 and not b["assets"]
+
+
+def test_repay_and_borrow():
+    room = make_room(n=1)
+    p = room.current
+    p["cash"] = 100000
+    before = total_expenses(p)
+    pay = p["loans"]["car"]["pay"]
+    room.act(p["id"], {"type": "repay", "loan": "car"})
+    assert total_expenses(p) == before - pay
+    room.act(p["id"], {"type": "borrow", "amount": 300})
+    assert p["bankLoan"] == 300 and total_expenses(p) == before - pay + 30
+    with pytest.raises(GameError):
+        room.act(p["id"], {"type": "borrow", "amount": 150})
+
+
+def test_lobby_rules():
+    room = Room("LOBB")
+    host = room.add_player("방장")
+    guest = room.add_player("손님")
+    with pytest.raises(GameError):
+        room.add_player("손님")
+    with pytest.raises(GameError):
+        room.act(guest["id"], {"type": "start"})
+    room.act(host["id"], {"type": "kick", "player": guest["id"]})
+    assert len(room.players) == 1
+    room.act(host["id"], {"type": "start"})
+    with pytest.raises(GameError):
+        room.add_player("늦은사람")
+
+
+def test_server_multiplayer_flow():
+    import server
+    client = TestClient(server.app)
+    r = client.post("/api/rooms", json={"name": "선생님"}).json()
+    code = r["code"]
+    r2 = client.post(f"/api/rooms/{code}/join", json={"name": "학생"}).json()
+    assert client.post("/api/rooms/ZZZZ/join", json={"name": "x"}).status_code == 404
+    with client.websocket_connect(f"/ws/{code}?token={r['token']}") as host, \
+            client.websocket_connect(f"/ws/{code}?token={r2['token']}") as guest:
+        def latest(ws):
+            m = ws.receive_json()
+            while m["type"] != "state":
+                m = ws.receive_json()
+            return m
+        latest(host)
+        latest(host)
+        latest(guest)
+        guest.send_json({"type": "start"})
+        assert guest.receive_json()["type"] == "error"
+        host.send_json({"type": "start"})
+        s = latest(host)["state"]
+        assert s["status"] == "playing"
+        g = latest(guest)
+        assert g["you"] == r2["playerId"] and g["state"]["status"] == "playing"
+        assert all("token" not in p for p in s["players"])
+    with client.websocket_connect(f"/ws/{code}?token=wrong") as bad:
+        assert bad.receive_json()["type"] == "gone"

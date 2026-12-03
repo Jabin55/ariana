@@ -1,0 +1,609 @@
+"use strict";
+/* 월급 탈출 — 화면. 서버가 보내 주는 상태를 그대로 그리고, 버튼을 누르면 행동을 서버로 보낸다. */
+
+const $app = document.getElementById("app");
+const SESSION_KEY = "salary-escape-session";
+
+let META = null;
+let session = loadSession();     // {code, token, playerId}
+let S = null;                    // 서버 상태
+let ME = null;                   // 내 player id
+let ws = null;
+let wsTries = 0;
+let connected = false;
+let viewTrack = null;            // 보고 있는 보드: rat | fast (null 이면 내 트랙)
+let lastDiceKey = "";
+let endHidden = false;             // 끝난 뒤 보드를 보려고 순위 창을 닫았는지
+const inputs = {};               // 다시 그려도 입력값이 남도록
+
+// ── 공통 도구 ──────────────────────────────────────────
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "style" && typeof v === "object") {
+      for (const [sk, sv] of Object.entries(v)) {
+        if (sk.startsWith("--")) el.style.setProperty(sk, sv); else el.style[sk] = sv;
+      }
+    }
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+function won(n) {
+  n = Math.round(n || 0);
+  const sign = n < 0 ? "-" : "";
+  n = Math.abs(n);
+  const eok = Math.floor(n / 10000), man = n % 10000;
+  if (eok && man) return `${sign}${eok.toLocaleString()}억 ${man.toLocaleString()}만원`;
+  if (eok) return `${sign}${eok.toLocaleString()}억원`;
+  return `${sign}${man.toLocaleString()}만원`;
+}
+const signed = (n) => (n > 0 ? "+" : "") + won(n);
+const cls = (n) => (n > 0 ? "pos" : n < 0 ? "neg" : "");
+
+let toastTimer;
+function toast(msg, err) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "show" + (err ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ""), err ? 3500 : 2200);
+}
+
+function loadSession() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || null; } catch { return null; }
+}
+function saveSession(s) {
+  session = s;
+  if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+function input(id, attrs = {}) {
+  return h("input", {
+    class: "input", id, value: inputs[id] ?? attrs.value ?? "", ...attrs,
+    oninput: (e) => { inputs[id] = e.target.value; if (attrs.oninput) attrs.oninput(e); },
+  });
+}
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "서버 오류가 났어요.");
+  return data;
+}
+
+function send(type, extra = {}) {
+  if (!ws || ws.readyState !== 1) return toast("서버와 연결이 끊겼어요. 다시 연결하는 중…", true);
+  ws.send(JSON.stringify({ type, ...extra }));
+}
+
+// ── 연결 ──────────────────────────────────────────────
+function connect() {
+  if (!session) return;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws/${session.code}?token=${encodeURIComponent(session.token)}`);
+  ws.onopen = () => { wsTries = 0; connected = true; render(); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "state") {
+      if (!S || S.status !== m.state.status) endHidden = false;
+      S = m.state; ME = m.you; render();
+    }
+    else if (m.type === "error") toast(m.message, true);
+    else if (m.type === "gone") {
+      toast(m.message, true);
+      saveSession(null); S = null; ws.onclose = null; ws.close(); render();
+    }
+  };
+  ws.onclose = () => {
+    connected = false;
+    if (!session) return;
+    render();
+    const wait = Math.min(10000, 500 * 2 ** wsTries++);
+    setTimeout(connect, wait);
+  };
+}
+setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+
+// ── 그리기 ────────────────────────────────────────────
+function render() {
+  const focus = document.activeElement && document.activeElement.id;
+  const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  $app.replaceChildren(!session ? homeView() : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
+    : S.status === "lobby" ? lobbyView() : gameView());
+  if (focus) {
+    const el = document.getElementById(focus);
+    if (el) { el.focus(); try { el.setSelectionRange(...sel); } catch { /* number input */ } }
+  }
+}
+
+// 처음 화면
+function homeView() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("room") && inputs.joinCode == null) inputs.joinCode = params.get("room").toUpperCase();
+  const create = async () => {
+    try {
+      const r = await api("/api/rooms", { name: inputs.createName || "" });
+      saveSession({ code: r.code, token: r.token, playerId: r.playerId });
+      connect(); render();
+    } catch (e) { toast(e.message, true); }
+  };
+  const join = async () => {
+    try {
+      const code = (inputs.joinCode || "").trim().toUpperCase();
+      if (!code) return toast("방 코드를 입력하세요.", true);
+      const r = await api(`/api/rooms/${encodeURIComponent(code)}/join`, { name: inputs.joinName || "" });
+      saveSession({ code: r.code, token: r.token, playerId: r.playerId });
+      connect(); render();
+    } catch (e) { toast(e.message, true); }
+  };
+  const enter = (fn) => (e) => { if (e.key === "Enter") fn(); };
+  return h("div", { class: "home" },
+    h("header", {},
+      h("h1", {}, "월급 ", h("span", {}, "탈출")),
+      h("p", { class: "lead" }, "불로소득이 지출을 넘어서는 순간, 쳇바퀴에서 벗어난다! 친구들과 함께하는 현금흐름 보드게임"),
+    ),
+    h("div", { class: "cards" },
+      h("div", { class: "panel" },
+        h("h2", {}, "방 만들기"),
+        h("p", { class: "muted small" }, "방을 만들면 4글자 방 코드가 생겨요. 친구들에게 알려 주세요."),
+        input("createName", { placeholder: "내 이름 (최대 12자)", maxlength: 12, onkeydown: enter(create) }),
+        h("button", { class: "btn primary big", onclick: create }, "방 만들기"),
+      ),
+      h("div", { class: "panel" },
+        h("h2", {}, "방 들어가기"),
+        input("joinCode", { class: "input code-input", placeholder: "ABCD", maxlength: 4, autocomplete: "off" }),
+        input("joinName", { placeholder: "내 이름 (최대 12자)", maxlength: 12, onkeydown: enter(join) }),
+        h("button", { class: "btn good big", onclick: join }, "들어가기"),
+      ),
+    ),
+    h("footer", {}, h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법 보기")),
+  );
+}
+
+const me = () => S.players.find((p) => p.id === ME);
+const isHost = () => S.hostId === ME;
+const pname = (id) => (S.players.find((p) => p.id === id) || {}).name || "?";
+const dreamOf = (id) => META.dreams.find((d) => d.id === id);
+
+function leaveButton() {
+  return h("button", {
+    class: "btn tiny", onclick: () => {
+      if (!confirm("이 방에서 나갈까요? 같은 브라우저로 다시 들어오려면 방 코드로 새로 참가해야 해요.")) return;
+      saveSession(null); S = null; if (ws) { ws.onclose = null; ws.close(); } render();
+    },
+  }, "나가기");
+}
+
+function hostClaim() {
+  const host = S.players.find((p) => p.id === S.hostId);
+  if (isHost() || (host && host.connected)) return null;
+  return h("button", { class: "btn tiny warn", onclick: () => send("claimHost") }, "방장 넘겨받기");
+}
+
+// 대기실
+function lobbyView() {
+  const m = me();
+  const link = `${location.origin}/?room=${S.code}`;
+  return h("div", { class: "lobby" },
+    h("div", { class: "panel" },
+      h("div", { class: "row", style: { justifyContent: "space-between" } },
+        h("div", {}, h("div", { class: "muted small" }, "방 코드"), h("div", { class: "room-code" }, S.code)),
+        h("div", { class: "row" },
+          h("button", { class: "btn", onclick: () => navigator.clipboard.writeText(link).then(() => toast("초대 주소를 복사했어요.")) }, "초대 주소 복사"),
+          h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
+          leaveButton(),
+        ),
+      ),
+      h("p", { class: "muted small" }, "친구들은 이 사이트에 들어와 방 코드를 입력하면 참가할 수 있어요. (최대 6명)"),
+    ),
+    h("div", { class: "panel" },
+      h("h3", {}, `참가자 ${S.players.length}명`),
+      h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
+        h("span", { class: "dot", style: { background: p.color } }),
+        h("b", {}, p.name), p.id === ME && h("span", { class: "muted small" }, "(나)"),
+        p.id === S.hostId && h("span", { class: "badge" }, "방장"),
+        !p.connected && h("span", { class: "badge off" }, "연결 안 됨"),
+        h("span", { class: "muted small", style: { marginLeft: "auto" } }, p.dream ? `꿈: ${dreamOf(p.dream).name}` : "꿈: (시작할 때 무작위)"),
+        isHost() && p.id !== ME && h("button", { class: "btn tiny", onclick: () => send("kick", { player: p.id }) }, "내보내기"),
+      ))),
+      h("div", { class: "row", style: { marginTop: "8px" } }, hostClaim()),
+    ),
+    h("div", { class: "panel" },
+      h("h3", {}, "내 꿈 고르기"),
+      h("p", { class: "muted small" }, "자유 트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
+      h("div", { class: "dreams" }, META.dreams.map((d) => h("button", {
+        class: "btn" + (m.dream === d.id ? " on" : ""), onclick: () => send("setDream", { dream: d.id }),
+      }, h("div", {}, d.name), h("div", { class: "muted small" }, won(d.cost))))),
+    ),
+    h("div", { class: "panel mode" },
+      h("h3", {}, "게임 방식", !isHost() && h("span", { class: "muted small" }, " (방장이 정해요)")),
+      [["full", "자유 트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 자유 트랙에서 꿈을 이루거나 자유 현금흐름을 ${won(META.fastGoal)} 늘리면 승리`],
+       ["escape", "먼저 탈출하면 승리 (짧은 게임, 20~30분)", "불로소득이 총지출보다 많아진 사람이 바로 승리. 수업 시간에 알맞아요."]]
+        .map(([v, t, d]) => h("label", {},
+          h("input", { type: "radio", name: "mode", checked: S.settings.mode === v, disabled: !isHost(), onchange: () => send("setSettings", { mode: v }) }),
+          h("div", {}, h("b", {}, t), h("div", { class: "muted small" }, d)))),
+      isHost()
+        ? h("button", { class: "btn primary big", style: { marginTop: "8px" }, onclick: () => send("start") }, "게임 시작")
+        : h("p", { class: "muted" }, "방장이 게임을 시작하기를 기다리는 중…"),
+    ),
+  );
+}
+
+// 게임 화면
+function gameView() {
+  const m = me();
+  const myTurn = S.turn === ME && S.status === "playing";
+  const track = viewTrack || m.track || "rat";
+  const anyFast = S.players.some((p) => p.track === "fast");
+  return h("div", {},
+    h("div", { class: "topbar" },
+      h("span", { class: "title" }, "월급 탈출"),
+      h("span", { class: "badge" }, `방 ${S.code}`),
+      h("span", { class: "row" }, h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName)),
+      h("span", { class: "conn" + (connected ? "" : " bad") }, connected ? "● 연결됨" : "● 연결 끊김, 다시 연결하는 중"),
+      h("span", { class: "spacer" }),
+      hostClaim(),
+      isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
+      isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
+      S.status === "ended" && endHidden && h("button", { class: "btn tiny", onclick: () => { endHidden = false; render(); } }, "순위 보기"),
+      h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
+      leaveButton(),
+    ),
+    h("div", { class: "game" },
+      h("div", {},
+        (anyFast || m.track === "fast") && S.settings.mode === "full" && h("div", { class: "tabs" },
+          h("button", { class: "btn" + (track === "rat" ? " on" : ""), onclick: () => { viewTrack = "rat"; render(); } }, "월급 트랙"),
+          h("button", { class: "btn" + (track === "fast" ? " on" : ""), onclick: () => { viewTrack = "fast"; render(); } }, "자유 트랙"),
+        ),
+        boardView(track, myTurn),
+      ),
+      h("div", { class: "side" },
+        m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
+        othersView(),
+        h("div", { class: "panel" }, h("h3", {}, "진행 기록"),
+          h("div", { class: "log" }, [...S.log].reverse().map((l) => h("div", { class: "k-" + l.k }, l.t)))),
+      ),
+    ),
+    S.status === "ended" && !endHidden && endOverlay(),
+  );
+}
+
+function perimeter(w, hgt) {
+  const cells = [];
+  for (let c = 1; c <= w; c++) cells.push([1, c]);
+  for (let r = 2; r <= hgt; r++) cells.push([r, w]);
+  for (let c = w - 1; c >= 1; c--) cells.push([hgt, c]);
+  for (let r = hgt - 1; r >= 2; r--) cells.push([r, 1]);
+  return cells;
+}
+
+function boardView(track, myTurn) {
+  const fast = track === "fast";
+  const spaces = fast ? META.fastBoard : META.ratBoard;
+  const [w, hgt] = fast ? [6, 6] : [7, 6];
+  const cells = perimeter(w, hgt);
+  const m = me();
+  const here = S.players.find((p) => p.id === S.turn);
+  return h("div", { class: "board", style: { "--w": w, "--h": hgt } },
+    spaces.map((sp, i) => {
+      const type = fast ? sp.type : sp;
+      const [r, c] = cells[i];
+      const tokens = S.players.filter((p) => (p.track || "rat") === track && p.pos === i);
+      let label = META.spaceNames[type], sub = "";
+      if (fast) {
+        if (type === "payday") label = "자유 월급날";
+        else if (type === "invest") { label = sp.name; sub = `${won(sp.cost)} → +${won(sp.cf)}`; }
+        else if (type === "venture") { label = sp.name; sub = `${won(sp.cost)}, 주사위 ${sp.need}↑ +${won(sp.cf)}`; }
+        else if (type === "dream") { const d = dreamOf(sp.dream); label = "꿈: " + d.name; sub = won(d.cost); }
+        else if (type === "crisis") { label = "위기: " + sp.name; sub = sp.effect === "half" ? "현금 절반 잃음" : "현금 1/4 잃음"; }
+      }
+      const owner = fast && S.fastOwned[String(i)];
+      return h("div", {
+        class: `space sp-${type}` + (here && (here.track || "rat") === track && here.pos === i ? " here" : "")
+          + (owner ? " owned" : "") + (fast && type === "dream" && sp.dream === m.dream ? " mydream" : ""),
+        style: { gridRow: r, gridColumn: c },
+        "data-owner": owner ? pname(owner) : null,
+        title: label + (sub ? ` (${sub})` : ""),
+      },
+      h("div", {}, h("div", { class: "label" }, label), sub && h("div", { class: "sub" }, sub)),
+      h("div", { class: "tokens" }, tokens.map((p) => h("span", { class: "dot", style: { background: p.color }, title: p.name }))));
+    }),
+    h("div", { class: "center", style: { gridColumn: `2 / ${w}`, gridRow: `2 / ${hgt}` } }, centerView(myTurn)),
+  );
+}
+
+function diceView() {
+  if (!S.dice || !S.dice.length) return null;
+  const key = S.code + ":" + S.rollId;
+  const animate = key !== lastDiceKey;
+  lastDiceKey = key;
+  return h("div", { class: "dice" }, S.dice.map((d) => h("div", { class: "die" + (animate ? " roll" : "") }, d)));
+}
+
+function cardView(c) {
+  if (!c) return null;
+  const kindLabel = { small: "작은 기회", big: "큰 기회", market: "시장 소식", spend: "소비", fast: "자유 트랙" }[c.deck];
+  let title = "", body = null, rows = [];
+  if (c.type === "stock") {
+    title = `${META.stocks[c.symbol]} 주식`;
+    rows = [["1주 가격", won(c.price)], ["배당", "없음 (싸게 사서 비싸게 팔기)"]];
+    body = "이 종목을 가진 사람은 누구나 지금 이 가격에 팔 수 있어요.";
+  } else if (c.type === "asset") {
+    title = c.name; body = c.text;
+    rows = [["가격", won(c.cost)], ["계약금", won(c.down)], ["대출", won(c.cost - c.down)], ["월 현금흐름", signed(c.cf)]];
+  } else if (c.type === "split" || c.type === "delist") {
+    title = c.type === "split" ? "주식 분할" : "상장 폐지"; body = c.text;
+  } else if (c.deck === "market") {
+    title = { offer: "매수 제안", boost: "수익 증가", repair: "수리비", none: "조용한 시장" }[c.type];
+    body = c.text;
+    if (c.type === "offer") rows = [["대상", META.kindNames[c.kind]], ["사겠다는 값 (1개당)", won(c.price)]];
+  } else if (c.deck === "spend") {
+    title = c.name; rows = [["낸 돈", won(c.paid)]];
+    body = "꼭 필요했을까요? 이런 지출이 자산을 모을 돈을 줄여요.";
+  } else if (c.deck === "fast") {
+    if (c.type === "payday") title = "자유 월급날";
+    else if (c.type === "invest") { title = c.name; rows = [["투자금", won(c.cost)], ["자유 현금흐름", "+" + won(c.cf)]]; }
+    else if (c.type === "venture") {
+      title = c.name; rows = [["투자금", won(c.cost)], ["성공 조건", `주사위 ${c.need} 이상`], ["성공하면", "+" + won(c.cf)]];
+      if (c.roll) rows.push(["결과", `주사위 ${c.roll} → ${c.roll >= c.need ? "성공" : "실패"}`]);
+    } else if (c.type === "dream") { title = "꿈: " + c.name; rows = [["가격", won(c.cost)]]; }
+    else if (c.type === "crisis") title = "위기: " + c.name;
+  }
+  return h("div", { class: "card " + c.deck },
+    h("div", { class: "kind" }, kindLabel), h("h3", {}, title), body && h("div", {}, body),
+    rows.length > 0 && h("dl", {}, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])));
+}
+
+function loanNote(cost) {
+  const short = cost - me().cash;
+  if (short <= 0) return "";
+  const unit = META.bankUnit;
+  return ` · 대출 ${won(Math.ceil(short / unit) * unit)} 자동`;
+}
+
+function centerView(myTurn) {
+  const m = me();
+  const cur = S.players.find((p) => p.id === S.turn);
+  const c = S.card;
+  const out = [];
+  if (cur) {
+    out.push(h("div", { class: "turnline" },
+      h("span", { class: "dot", style: { background: cur.color } }),
+      myTurn ? "내 차례예요!" : `${cur.name} 님 차례`,
+      cur.track === "fast" && h("span", { class: "badge fast" }, "자유 트랙"),
+      h("span", { style: { flex: 1 } }), diceView()));
+  }
+  out.push(cardView(c));
+
+  // 모든 사람이 할 수 있는 팔기
+  if (c && c.type === "stock" && ["deal", "dealDone"].includes(S.phase)) {
+    const have = (m.stocks || {})[c.symbol] || 0;
+    if (have > 0) {
+      out.push(h("div", { class: "sellbox" },
+        h("h4", {}, `내 ${META.stocks[c.symbol]} ${have.toLocaleString()}주 팔기`),
+        h("div", { class: "row" },
+          input("sellQty", { type: "number", min: 1, max: have, placeholder: String(have), style: { width: "110px" } }),
+          h("button", { class: "btn", onclick: () => send("sellStock", { qty: Number(inputs.sellQty || have) }) },
+            `${won((Number(inputs.sellQty) || have) * c.price)}에 팔기`))));
+    }
+  }
+  if (c && c.deck === "market" && c.type === "offer" && S.phase === "market") {
+    const mine = (m.assets || []).filter((a) => a.kind === c.kind);
+    if (mine.length) {
+      out.push(h("div", { class: "sellbox" }, h("h4", {}, "내 자산 팔기"),
+        mine.map((a) => h("div", { class: "row", style: { marginBottom: "4px" } },
+          h("span", {}, a.name, h("span", { class: "muted small" }, ` (대출 ${won(a.mortgage)}, 월 ${signed(a.cf)})`)),
+          h("button", { class: "btn tiny", onclick: () => send("sellAsset", { asset: a.id }) },
+            `팔기 → ${signed(c.price - a.mortgage)}`)))));
+    }
+  }
+
+  if (S.status !== "playing") return out;
+  if (!myTurn) {
+    out.push(h("p", { class: "muted" }, `${cur.name} 님이 진행하는 동안 기다려 주세요. 내 재무제표를 살펴보며 다음 계획을 세워 보세요.`));
+    return out;
+  }
+  const A = [];
+  const end = (label = "차례 끝내기") => h("button", { class: "btn primary big", onclick: () => send("endTurn") }, label);
+  switch (S.phase) {
+    case "roll":
+      if (m.track === "fast") A.push(h("button", { class: "btn primary big", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)"));
+      else if (m.charityTurns > 0) {
+        A.push(h("div", { class: "row" },
+          h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 1 }) }, "🎲 1개 굴리기"),
+          h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 2 }) }, "🎲🎲 2개 굴리기")),
+        h("div", { class: "muted small" }, `기부 혜택이 ${m.charityTurns}번 남았어요.`));
+      } else A.push(h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 1 }) }, "🎲 주사위 굴리기"));
+      break;
+    case "chooseDeal":
+      A.push(h("p", {}, "어떤 기회를 볼까요?"),
+        h("div", { class: "row" },
+          h("button", { class: "btn primary big", onclick: () => send("chooseDeal", { size: "small" }) }, "작은 기회"),
+          h("button", { class: "btn primary big", onclick: () => send("chooseDeal", { size: "big" }) }, "큰 기회")),
+        h("div", { class: "muted small" }, "작은 기회: 주식·원룸·토지·금·작은 사업 (계약금 2,000만원 이하) / 큰 기회: 건물·상가·가게 (계약금 1,200만~5,000만원, 현금흐름이 큼)"));
+      break;
+    case "deal":
+      if (c.type === "stock") {
+        const q = Number(inputs.buyQty) || 0;
+        A.push(h("div", { class: "row" },
+          input("buyQty", { type: "number", min: 1, step: 10, placeholder: "주식 수", style: { width: "120px" }, oninput: () => render() }),
+          h("button", { class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
+            q > 0 ? `${q.toLocaleString()}주 사기 (${won(q * c.price)}${loanNote(q * c.price)})` : "사기"),
+          h("button", { class: "btn", onclick: () => send("pass") }, "안 사기")),
+          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`));
+      } else {
+        A.push(h("div", { class: "row" },
+          h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),
+          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
+      }
+      break;
+    case "dealDone":
+      A.push(h("div", { class: "muted small" }, "다른 사람이 주식을 다 팔았으면 차례를 끝내세요."), end());
+      break;
+    case "market":
+      A.push(h("div", { class: "muted small" }, "자산을 가진 사람이 팔 시간을 준 뒤 차례를 끝내세요."), end());
+      break;
+    case "charity": {
+      const amt = Math.round(m.calc.income * 0.1);
+      A.push(h("p", {}, `총수입의 10%(${won(amt)})를 기부하면 다음 3번은 주사위를 2개까지 굴릴 수 있어요.`),
+        h("div", { class: "row" },
+          h("button", { class: "btn good big", onclick: () => send("donate") }, `기부하기 (${won(amt)}${loanNote(amt)})`),
+          h("button", { class: "btn big", onclick: () => send("skipCharity") }, "하지 않기")));
+      break;
+    }
+    case "fastAction": {
+      const label = c.type === "invest" ? "투자하기" : c.type === "venture" ? "투자하고 주사위 굴리기" : "🏆 꿈 이루기";
+      A.push(h("div", { class: "row" },
+        h("button", { class: "btn good big", disabled: m.cash < c.cost, onclick: () => send("fastBuy") }, `${label} (${won(c.cost)})`),
+        end("지나가기")),
+        m.cash < c.cost && h("div", { class: "neg small" }, `현금이 ${won(c.cost - m.cash)} 부족해요.`));
+      break;
+    }
+    default:
+      A.push(end());
+  }
+  out.push(h("div", { class: "actions" }, A));
+  return out;
+}
+
+function statement(m, myTurn) {
+  const k = m.calc;
+  const pct = k.expenses ? Math.min(100, (k.passive / k.expenses) * 100) : 0;
+  const unit = META.bankUnit;
+  const assetRows = (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", { class: cls(a.cf) }, signed(a.cf))));
+  const loanRows = Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" }, h("td", {}, META.loanNames[key]), h("td", {}, won(l.pay))));
+  return h("div", { class: "panel fs" },
+    h("h3", {}, "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
+    h("div", { class: "row", style: { justifyContent: "space-between" } },
+      h("div", {}, h("div", { class: "muted small" }, "현금"), h("div", { class: "bigcash num" }, won(m.cash))),
+      h("div", { style: { textAlign: "right" } }, h("div", { class: "muted small" }, "월 현금흐름 (월급날 받는 돈)"),
+        h("div", { class: "bigcash num " + cls(k.cashflow) }, signed(k.cashflow)))),
+    h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
+    h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
+    h("div", { class: "section" }, "손익계산서 (한 달)"),
+    h("table", {},
+      h("tr", {}, h("td", {}, "월급"), h("td", {}, won(m.salary))),
+      h("tr", {}, h("td", {}, "불로소득 (자산에서 나오는 돈)"), h("td", { class: cls(k.passive) }, won(k.passive))),
+      assetRows,
+      h("tr", { class: "total" }, h("td", {}, "총수입"), h("td", {}, won(k.income))),
+      h("tr", {}, h("td", {}, "세금"), h("td", {}, won(m.tax))),
+      h("tr", {}, h("td", {}, "생활비"), h("td", {}, won(m.living))),
+      m.children > 0 && h("tr", {}, h("td", {}, `양육비 (자녀 ${m.children}명 × ${won(m.childCost)})`), h("td", {}, won(m.children * m.childCost))),
+      loanRows.length > 0 && h("tr", {}, h("td", {}, "대출 상환"), h("td", {}, won(Object.values(m.loans).reduce((s, l) => s + l.pay, 0)))),
+      loanRows,
+      m.bankLoan > 0 && h("tr", {}, h("td", {}, "은행 대출 이자"), h("td", {}, won(k.bankInterest))),
+      h("tr", { class: "total" }, h("td", {}, "총지출"), h("td", {}, won(k.expenses))),
+    ),
+    h("div", { class: "section" }, "대차대조표"),
+    h("table", {},
+      h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "자산"))),
+      Object.entries(m.stocks || {}).map(([sym, n]) => h("tr", { class: "sub" }, h("td", {}, META.stocks[sym]), h("td", {}, `${n.toLocaleString()}주`))),
+      (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", {}, `산 값 ${won(a.cost)}`))),
+      !Object.keys(m.stocks || {}).length && !(m.assets || []).length && h("tr", { class: "sub" }, h("td", { colspan: 2 }, "아직 자산이 없어요")),
+      h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "부채"))),
+      Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" },
+        h("td", {}, META.loanNames[key], " ",
+          h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "다 갚기")),
+        h("td", {}, won(l.debt)))),
+      (m.assets || []).filter((a) => a.mortgage > 0).map((a) => h("tr", { class: "sub" }, h("td", {}, `${a.name} 대출`), h("td", {}, won(a.mortgage)))),
+      h("tr", { class: "sub" }, h("td", {}, "은행 대출"), h("td", {}, won(m.bankLoan))),
+    ),
+    S.status === "playing" && h("details", { style: { marginTop: "10px" } },
+      h("summary", {}, "은행 (대출 받기 · 갚기)"),
+      h("p", { class: "muted small" }, `${won(unit)} 단위, ${won(unit)}당 월 이자 ${won(META.bankRate)}. 현금이 모자라면 자동으로 빌려요.`),
+      h("div", { class: "row" },
+        input("bankAmt", { type: "number", min: unit, step: unit, placeholder: String(unit), style: { width: "120px" } }),
+        h("button", { class: "btn", onclick: () => send("borrow", { amount: Number(inputs.bankAmt || unit) }) }, "빌리기"),
+        h("button", { class: "btn", disabled: !m.bankLoan, onclick: () => send("repay", { loan: "bank", amount: Number(inputs.bankAmt || unit) }) }, "갚기"))),
+  );
+}
+
+function fastStatement(m) {
+  const f = m.fast;
+  const gain = f.cf - f.start;
+  const d = dreamOf(m.dream);
+  return h("div", { class: "panel fs" },
+    h("h3", {}, "자유 트랙", h("span", { class: "badge fast" }, "탈출 성공")),
+    h("div", { class: "row", style: { justifyContent: "space-between" } },
+      h("div", {}, h("div", { class: "muted small" }, "현금"), h("div", { class: "bigcash num" }, won(m.cash))),
+      h("div", { style: { textAlign: "right" } }, h("div", { class: "muted small" }, "자유 현금흐름"), h("div", { class: "bigcash num pos" }, won(f.cf)))),
+    h("div", { class: "section" }, `승리 조건 1: 자유 현금흐름 +${won(META.fastGoal)} (지금 +${won(gain)})`),
+    h("div", { class: "progress gold" }, h("div", { style: { width: Math.min(100, (gain / META.fastGoal) * 100) + "%" } })),
+    h("div", { class: "section" }, `승리 조건 2: 내 꿈 '${d.name}' 칸에 도착해 ${won(d.cost)} 내기`),
+    h("div", { class: "progress gold" }, h("div", { style: { width: Math.min(100, (m.cash / d.cost) * 100) + "%" } })),
+    h("div", { class: "section" }, "자유 트랙 투자"),
+    f.invests.length ? h("ul", {}, f.invests.map((n) => h("li", {}, n))) : h("p", { class: "muted small" }, "아직 없어요"),
+  );
+}
+
+function othersView() {
+  return h("div", { class: "panel" }, h("h3", {}, "플레이어"),
+    h("div", { class: "others" }, S.players.map((p) => {
+      const k = p.calc || {};
+      const fast = p.track === "fast";
+      const pct = fast ? Math.min(100, ((p.fast.cf - p.fast.start) / META.fastGoal) * 100)
+        : k.expenses ? Math.min(100, (k.passive / k.expenses) * 100) : 0;
+      return h("div", { class: "pl" + (p.id === S.turn ? " turn" : "") },
+        h("div", { class: "head" },
+          h("span", { class: "dot", style: { background: p.color } }), h("b", {}, p.name),
+          p.id === ME && h("span", { class: "muted small" }, "(나)"),
+          h("span", { class: "muted small" }, p.jobName),
+          p.id === S.hostId && h("span", { class: "badge" }, "방장"),
+          fast && h("span", { class: "badge fast" }, "자유 트랙"),
+          p.skipTurns > 0 && h("span", { class: "badge off" }, `쉼 ${p.skipTurns}`),
+          !p.connected && h("span", { class: "badge off" }, "연결 안 됨")),
+        h("div", { class: "stats num" },
+          h("span", {}, "현금 ", h("b", {}, won(p.cash))),
+          fast ? h("span", {}, "자유 현금흐름 ", h("b", {}, won(p.fast.cf)))
+            : [h("span", {}, "월 현금흐름 ", h("b", { class: cls(k.cashflow) }, signed(k.cashflow))),
+               h("span", {}, "불로소득 ", h("b", {}, `${won(k.passive)} / ${won(k.expenses)}`))]),
+        h("div", { class: "progress" + (fast ? " gold" : "") }, h("div", { style: { width: pct + "%" } })));
+    })));
+}
+
+function endOverlay() {
+  const why = { escape: "월급 트랙을 가장 먼저 탈출했어요!", dream: "꿈을 이뤘어요!", cashflow: "자유 현금흐름 목표를 달성했어요!", host: "방장이 게임을 끝냈어요." }[S.endReason];
+  return h("div", { class: "overlay" }, h("div", { class: "panel" },
+    h("h2", {}, S.winnerId ? `🏆 ${pname(S.winnerId)} 님 승리!` : "게임 끝"),
+    h("p", {}, why),
+    h("ol", { class: "rank" }, S.ranking.map((id, i) => {
+      const p = S.players.find((x) => x.id === id);
+      const k = p.calc || {};
+      return h("li", { class: id === S.winnerId ? "win" : "" },
+        h("span", { class: "n" }, i + 1), h("span", { class: "dot", style: { background: p.color } }),
+        h("b", {}, p.name), h("span", { class: "muted small" }, p.jobName),
+        h("span", { class: "small num", style: { marginLeft: "auto" } },
+          p.track === "fast" ? `자유 현금흐름 ${won(p.fast.cf)}` : `불로소득 ${won(k.passive)} / 지출 ${won(k.expenses)} · 현금 ${won(p.cash)}`));
+    })),
+    h("p", { class: "muted small" }, "돌아보기: 누가 어떤 자산을 샀나요? 월급이 많은 직업이 꼭 유리했나요? 지출과 빚은 탈출에 어떤 영향을 줬나요?"),
+    h("div", { class: "row" },
+      isHost() ? h("button", { class: "btn primary", onclick: () => send("backToLobby") }, "대기실로 (다시 하기)")
+        : h("span", { class: "muted" }, "방장이 다시 시작할 수 있어요."),
+      h("button", { class: "btn", onclick: () => { endHidden = true; render(); } }, "보드 보기")),
+  ));
+}
+
+// ── 시작 ──────────────────────────────────────────────
+(async function main() {
+  try { META = await api("/api/meta"); } catch (e) { $app.textContent = "서버에 연결할 수 없어요."; return; }
+  const params = new URLSearchParams(location.search);
+  const want = params.get("room");
+  if (session && want && want.toUpperCase() !== session.code) saveSession(null);  // 다른 방 초대 주소로 들어온 경우
+  render();
+  connect();
+})();

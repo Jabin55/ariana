@@ -1,0 +1,695 @@
+"""게임 규칙과 진행. 서버가 이 모듈의 Room 하나로 방 하나를 관리한다.
+
+모든 행동은 Room.act(player_id, action) 으로 들어오고, 규칙에 맞지 않으면 GameError 를 던진다.
+금액 단위는 모두 '만원'.
+"""
+from __future__ import annotations
+
+import random
+import secrets
+import time
+
+from . import data as D
+
+COLORS = ["#e4572e", "#2e86ab", "#f2a541", "#3bb273", "#7b5ea7", "#e15ba6"]
+MAX_PLAYERS = 6
+NAME_MAX = 12
+LOG_MAX = 80
+
+
+class GameError(Exception):
+    """사용자에게 그대로 보여 줄 수 있는 규칙 위반."""
+
+
+def won(n: int) -> str:
+    """만원 단위 정수를 읽기 쉬운 문자열로 (예: 12500 → '1억 2,500만원')."""
+    sign = "-" if n < 0 else ""
+    n = abs(int(n))
+    eok, man = divmod(n, 10000)
+    if eok and man:
+        return f"{sign}{eok:,}억 {man:,}만원"
+    if eok:
+        return f"{sign}{eok:,}억원"
+    return f"{sign}{man:,}만원"
+
+
+class Deck:
+    def __init__(self, cards, rng: random.Random):
+        self.cards = list(cards)
+        self.rng = rng
+        self.pile: list = []
+
+    def draw(self) -> dict:
+        if not self.pile:
+            self.pile = [dict(c) for c in self.cards]
+            self.rng.shuffle(self.pile)
+        return self.pile.pop()
+
+
+# ── 플레이어 계산 ───────────────────────────────────────
+def passive_income(p) -> int:
+    return sum(a["cf"] for a in p["assets"])
+
+
+def total_income(p) -> int:
+    return p["salary"] + passive_income(p)
+
+
+def bank_interest(p) -> int:
+    return p["bankLoan"] // D.BANK_UNIT * D.BANK_RATE
+
+
+def total_expenses(p) -> int:
+    return (p["tax"] + p["living"] + p["children"] * p["childCost"]
+            + sum(l["pay"] for l in p["loans"].values()) + bank_interest(p))
+
+
+def monthly_cashflow(p) -> int:
+    return total_income(p) - total_expenses(p)
+
+
+class Room:
+    def __init__(self, code: str, seed: int | None = None):
+        self.code = code
+        self.rng = random.Random(seed)
+        self.players: list[dict] = []
+        self.host_id: str | None = None
+        self.status = "lobby"          # lobby | playing | ended
+        self.settings = {"mode": "full"}  # full: 자유 트랙까지 / escape: 먼저 탈출하면 승리
+        self.log: list[dict] = []
+        self.touched = time.time()
+        self.version = 0
+        self._next_asset = 1
+        self._reset_game_state()
+
+    def _reset_game_state(self):
+        self.turn = 0
+        self.phase = None
+        self.card = None
+        self.dice: list[int] = []
+        self.roll_id = 0
+        self.winner_id = None
+        self.end_reason = None
+        self.fast_owned: dict[int, str] = {}
+        self.escape_order = 0
+        self.decks = {
+            "small": Deck(D.SMALL_DEALS, self.rng),
+            "big": Deck(D.BIG_DEALS, self.rng),
+            "market": Deck(D.MARKET_CARDS, self.rng),
+            "spend": Deck(D.SPENDING_CARDS, self.rng),
+        }
+
+    # ── 참가 ──────────────────────────────────────────
+    def add_player(self, name: str) -> dict:
+        name = (name or "").strip()[:NAME_MAX]
+        if not name:
+            raise GameError("이름을 입력하세요.")
+        if self.status != "lobby":
+            raise GameError("이미 게임이 시작된 방입니다.")
+        if len(self.players) >= MAX_PLAYERS:
+            raise GameError(f"방이 가득 찼어요 (최대 {MAX_PLAYERS}명).")
+        if any(p["name"] == name for p in self.players):
+            raise GameError("같은 이름이 이미 있어요. 다른 이름을 쓰세요.")
+        used = {p["color"] for p in self.players}
+        p = {
+            "id": secrets.token_hex(4),
+            "token": secrets.token_urlsafe(18),
+            "name": name,
+            "color": next(c for c in COLORS if c not in used),
+            "connected": False,
+            "dream": None,
+        }
+        self.players.append(p)
+        if self.host_id is None:
+            self.host_id = p["id"]
+        self._log(f"{name} 님이 들어왔어요.")
+        return p
+
+    def by_token(self, token: str):
+        return next((p for p in self.players if secrets.compare_digest(p["token"], token or "")), None)
+
+    def get(self, pid: str):
+        p = next((p for p in self.players if p["id"] == pid), None)
+        if p is None:
+            raise GameError("플레이어를 찾을 수 없어요.")
+        return p
+
+    @property
+    def current(self):
+        return self.players[self.turn] if self.players else None
+
+    def _log(self, text: str, kind: str = "info"):
+        self.log.append({"t": text, "k": kind})
+        del self.log[:-LOG_MAX]
+
+    # ── 시작 ──────────────────────────────────────────
+    def start(self):
+        if len(self.players) < 1:
+            raise GameError("플레이어가 없어요.")
+        self._reset_game_state()
+        jobs = self.rng.sample(D.JOBS, len(self.players))
+        for p, job in zip(self.players, jobs):
+            p.update({
+                "jobId": job["id"], "jobName": job["name"],
+                "salary": job["salary"], "tax": job["tax"], "living": job["living"],
+                "childCost": job["child"], "children": 0,
+                "loans": {k: {"pay": pay, "debt": debt} for k, (pay, debt) in job["loans"].items() if debt > 0},
+                "bankLoan": 0, "assets": [], "stocks": {},
+                "pos": 0, "track": "rat", "charityTurns": 0, "skipTurns": 0,
+                "fast": None, "escaped": 0,
+            })
+            if not p["dream"]:
+                p["dream"] = self.rng.choice(D.DREAMS)["id"]
+            p["cash"] = job["savings"] + monthly_cashflow(p)
+        self.rng.shuffle(self.players)
+        self.status = "playing"
+        self.turn = 0
+        self.phase = "roll"
+        self._log("게임 시작! 불로소득이 총지출보다 많아지면 월급 트랙을 탈출합니다.", "big")
+        self._log(f"{self.current['name']} 님 차례입니다.", "turn")
+
+    # ── 돈 ────────────────────────────────────────────
+    def _borrow(self, p, amount: int, auto: bool = False):
+        units = -(-amount // D.BANK_UNIT)
+        amount = units * D.BANK_UNIT
+        p["bankLoan"] += amount
+        p["cash"] += amount
+        self._log(f"{p['name']} 님이 은행에서 {won(amount)}을 {'자동으로 ' if auto else ''}빌렸어요 "
+                  f"(월 이자 +{won(units * D.BANK_RATE)}).", "loan")
+
+    def _pay(self, p, amount: int, reason: str):
+        """돈을 낸다. 현금이 모자라면 은행에서 자동으로 빌린다 (월급 트랙)."""
+        if amount <= 0:
+            return
+        if p["cash"] < amount:
+            self._borrow(p, amount - p["cash"], auto=True)
+        p["cash"] -= amount
+
+    # ── 행동 처리 ──────────────────────────────────────
+    def act(self, pid: str, a: dict):
+        t = a.get("type")
+        p = self.get(pid)
+        is_host = pid == self.host_id
+        handler = {
+            "setDream": self._a_set_dream, "setSettings": self._a_set_settings,
+            "start": self._a_start, "kick": self._a_kick,
+            "roll": self._a_roll, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
+            "pass": self._a_pass, "sellStock": self._a_sell_stock, "sellAsset": self._a_sell_asset,
+            "donate": self._a_donate, "skipCharity": self._a_skip_charity, "endTurn": self._a_end_turn,
+            "borrow": self._a_borrow, "repay": self._a_repay,
+            "fastBuy": self._a_fast_buy, "forceSkip": self._a_force_skip,
+            "endGame": self._a_end_game, "backToLobby": self._a_back_to_lobby,
+            "claimHost": self._a_claim_host,
+        }.get(t)
+        if handler is None:
+            raise GameError("알 수 없는 행동이에요.")
+        handler(p, a, is_host)
+        self._check_escapes()
+        self.touched = time.time()
+        self.version += 1
+
+    # 대기실
+    def _need_lobby(self):
+        if self.status != "lobby":
+            raise GameError("대기실에서만 할 수 있어요.")
+
+    def _need_host(self, is_host):
+        if not is_host:
+            raise GameError("방장만 할 수 있어요.")
+
+    def _a_set_dream(self, p, a, is_host):
+        self._need_lobby()
+        if a.get("dream") not in {d["id"] for d in D.DREAMS}:
+            raise GameError("꿈을 다시 고르세요.")
+        p["dream"] = a["dream"]
+
+    def _a_set_settings(self, p, a, is_host):
+        self._need_lobby()
+        self._need_host(is_host)
+        if a.get("mode") not in ("full", "escape"):
+            raise GameError("잘못된 설정이에요.")
+        self.settings["mode"] = a["mode"]
+
+    def _a_start(self, p, a, is_host):
+        self._need_lobby()
+        self._need_host(is_host)
+        self.start()
+
+    def _a_claim_host(self, p, a, is_host):
+        host = next((q for q in self.players if q["id"] == self.host_id), None)
+        if host is not None and host["connected"]:
+            raise GameError("방장이 접속해 있어서 방장을 넘겨받을 수 없어요.")
+        self.host_id = p["id"]
+        self._log(f"{p['name']} 님이 방장이 되었어요.", "big")
+
+    def _a_kick(self, p, a, is_host):
+        self._need_lobby()
+        self._need_host(is_host)
+        target = self.get(a.get("player"))
+        if target["id"] == self.host_id:
+            raise GameError("방장은 내보낼 수 없어요.")
+        self.players.remove(target)
+        self._log(f"{target['name']} 님이 방에서 나갔어요.")
+
+    # 차례 확인
+    def _need_turn(self, p, *phases):
+        if self.status != "playing":
+            raise GameError("게임 중이 아니에요.")
+        if self.current["id"] != p["id"]:
+            raise GameError("내 차례가 아니에요.")
+        if phases and self.phase not in phases:
+            raise GameError("지금은 할 수 없는 행동이에요.")
+
+    # 주사위·이동
+    def _a_roll(self, p, a, is_host):
+        self._need_turn(p, "roll")
+        if p["track"] == "fast":
+            self.dice = [self.rng.randint(1, 6), self.rng.randint(1, 6)]
+            self.roll_id += 1
+            self._move_fast(p, sum(self.dice))
+            return
+        n = 1
+        if a.get("dice") == 2:
+            if p["charityTurns"] <= 0:
+                raise GameError("기부한 사람만 주사위 2개를 굴릴 수 있어요.")
+            n = 2
+        if p["charityTurns"] > 0:
+            p["charityTurns"] -= 1
+        self.dice = [self.rng.randint(1, 6) for _ in range(n)]
+        self.roll_id += 1
+        self._move_rat(p, sum(self.dice))
+
+    def _move_rat(self, p, steps: int):
+        size = len(D.RAT_BOARD)
+        for i in range(1, steps + 1):
+            idx = (p["pos"] + i) % size
+            if D.RAT_BOARD[idx] == "payday":
+                cf = monthly_cashflow(p)
+                p["cash"] += cf
+                self._log(f"{p['name']} 님 월급날! 현금흐름 {won(cf)}을 받았어요.", "pay")
+                if p["cash"] < 0:
+                    self._borrow(p, -p["cash"], auto=True)
+        p["pos"] = (p["pos"] + steps) % size
+        space = D.RAT_BOARD[p["pos"]]
+        self._log(f"{p['name']} 님이 {steps}칸 움직여 '{D.SPACE_NAMES[space]}' 칸에 도착했어요.")
+        self.card = None
+        if space == "payday":
+            self.phase = "end"
+        elif space == "deal":
+            self.phase = "chooseDeal"
+        elif space == "market":
+            self._market(p)
+        elif space == "spend":
+            self._spend(p)
+        elif space == "charity":
+            self.phase = "charity"
+        elif space == "child":
+            if p["children"] < D.MAX_CHILDREN:
+                p["children"] += 1
+                self._log(f"{p['name']} 님 가족에게 아기가 태어났어요! 월 양육비 +{won(p['childCost'])}.", "big")
+            else:
+                self._log(f"{p['name']} 님은 이미 자녀가 {D.MAX_CHILDREN}명이에요.")
+            self.phase = "end"
+        elif space == "jobloss":
+            exp = total_expenses(p)
+            self._pay(p, exp, "실직")
+            p["skipTurns"] = D.JOBLOSS_SKIP
+            self._log(f"{p['name']} 님 실직! 한 달 지출 {won(exp)}을 내고 {D.JOBLOSS_SKIP}번 쉽니다.", "bad")
+            self.phase = "end"
+
+    # 기회
+    def _a_choose_deal(self, p, a, is_host):
+        self._need_turn(p, "chooseDeal")
+        size = a.get("size")
+        if size not in ("small", "big"):
+            raise GameError("작은 기회와 큰 기회 중에 고르세요.")
+        card = self.decks[size].draw()
+        card["deck"] = size
+        self.card = card
+        self.phase = "deal"
+        label = "작은 기회" if size == "small" else "큰 기회"
+        if card["type"] == "stock":
+            self._log(f"{p['name']} 님 {label}: {D.STOCKS[card['symbol']]} 주가 {won(card['price'])}. "
+                      f"이 종목을 가진 사람은 누구나 이 값에 팔 수 있어요.", "card")
+        elif card["type"] == "asset":
+            self._log(f"{p['name']} 님 {label}: {card['name']} (가격 {won(card['cost'])}, "
+                      f"계약금 {won(card['down'])}, 월 {won(card['cf'])}).", "card")
+        elif card["type"] == "split":
+            for q in self.players:
+                if q.get("stocks", {}).get(card["symbol"]):
+                    q["stocks"][card["symbol"]] *= 2
+            self._log(card["text"], "card")
+            self.phase = "end"
+        elif card["type"] == "delist":
+            for q in self.players:
+                q.get("stocks", {}).pop(card["symbol"], None)
+            self._log(card["text"], "bad")
+            self.phase = "end"
+
+    def _a_buy(self, p, a, is_host):
+        self._need_turn(p, "deal")
+        c = self.card
+        if c["type"] == "stock":
+            try:
+                qty = int(a.get("qty", 0))
+            except (TypeError, ValueError):
+                qty = 0
+            if qty <= 0 or qty > 100000:
+                raise GameError("살 주식 수를 바르게 입력하세요.")
+            cost = qty * c["price"]
+            self._pay(p, cost, "주식")
+            p["stocks"][c["symbol"]] = p["stocks"].get(c["symbol"], 0) + qty
+            self._log(f"{p['name']} 님이 {D.STOCKS[c['symbol']]} {qty:,}주를 {won(cost)}에 샀어요.", "buy")
+            # 주식 카드는 다른 사람이 팔 수 있도록 카드를 남겨 둔다
+            c["bought"] = True
+            self.phase = "dealDone"
+        elif c["type"] == "asset":
+            self._pay(p, c["down"], "계약금")
+            asset = {"id": self._next_asset, "kind": c["kind"], "name": c["name"], "cost": c["cost"],
+                     "mortgage": c["cost"] - c["down"], "cf": c["cf"]}
+            self._next_asset += 1
+            p["assets"].append(asset)
+            self._log(f"{p['name']} 님이 {c['name']}을(를) 샀어요! 불로소득 월 {won(c['cf'])}.", "buy")
+            self.card = None
+            self.phase = "end"
+        else:
+            raise GameError("살 수 있는 카드가 아니에요.")
+
+    def _a_pass(self, p, a, is_host):
+        self._need_turn(p, "deal")
+        if self.card and self.card["type"] == "stock":
+            self.phase = "dealDone"
+        else:
+            self.card = None
+            self.phase = "end"
+        self._log(f"{p['name']} 님이 사지 않고 넘겼어요.")
+
+    def _a_sell_stock(self, p, a, is_host):
+        if self.status != "playing" or self.phase not in ("deal", "dealDone") or not self.card \
+                or self.card["type"] != "stock":
+            raise GameError("지금은 주식을 팔 수 없어요. 주식 카드가 나왔을 때 팔 수 있어요.")
+        sym = self.card["symbol"]
+        have = p.get("stocks", {}).get(sym, 0)
+        try:
+            qty = int(a.get("qty", 0))
+        except (TypeError, ValueError):
+            qty = 0
+        if qty <= 0 or qty > have:
+            raise GameError(f"팔 수 있는 주식은 {have:,}주예요.")
+        gain = qty * self.card["price"]
+        p["stocks"][sym] = have - qty
+        if not p["stocks"][sym]:
+            del p["stocks"][sym]
+        p["cash"] += gain
+        self._log(f"{p['name']} 님이 {D.STOCKS[sym]} {qty:,}주를 {won(gain)}에 팔았어요.", "sell")
+
+    # 시장
+    def _market(self, p):
+        card = self.decks["market"].draw()
+        card["deck"] = "market"
+        self.card = card
+        self._log(f"시장 소식: {card['text']}", "card")
+        if card["type"] == "boost":
+            for q in self.players:
+                for asset in q.get("assets", []):
+                    if asset["kind"] == card["kind"]:
+                        asset["cf"] += card["amount"]
+        elif card["type"] == "repair":
+            n = sum(1 for asset in p["assets"] if asset["kind"] == card["kind"])
+            if n:
+                self._pay(p, n * card["amount"], "수리비")
+                self._log(f"{p['name']} 님이 수리비 {won(n * card['amount'])}을 냈어요.", "bad")
+            else:
+                self._log(f"{p['name']} 님은 해당 부동산이 없어 아무 일도 없어요.")
+        self.phase = "market"
+
+    def _a_sell_asset(self, p, a, is_host):
+        c = self.card
+        if self.status != "playing" or self.phase != "market" or not c or c["type"] != "offer":
+            raise GameError("지금은 자산을 팔 수 없어요. 시장 카드에 매수 제안이 나왔을 때 팔 수 있어요.")
+        asset = next((x for x in p.get("assets", []) if x["id"] == a.get("asset")), None)
+        if asset is None or asset["kind"] != c["kind"]:
+            raise GameError("이 제안으로 팔 수 있는 자산이 아니에요.")
+        proceeds = c["price"] - asset["mortgage"]
+        p["assets"].remove(asset)
+        p["cash"] += proceeds
+        self._log(f"{p['name']} 님이 {asset['name']}을(를) {won(c['price'])}에 팔았어요 "
+                  f"(대출 {won(asset['mortgage'])} 갚고 {won(proceeds)} 받음).", "sell")
+        if p["cash"] < 0:
+            self._borrow(p, -p["cash"], auto=True)
+
+    # 소비
+    def _spend(self, p):
+        card = self.decks["spend"].draw()
+        card["deck"] = "spend"
+        cost = card["cost"] * p["children"] if card.get("perChild") else card["cost"]
+        card["paid"] = cost
+        self.card = card
+        if cost:
+            self._pay(p, cost, card["name"])
+            self._log(f"{p['name']} 님 소비: {card['name']} {won(cost)}.", "bad")
+        else:
+            self._log(f"{p['name']} 님은 자녀가 없어 '{card['name']}' 지출이 없어요.")
+        self.phase = "end"
+
+    # 기부
+    def _a_donate(self, p, a, is_host):
+        self._need_turn(p, "charity")
+        amount = round(total_income(p) * 0.1)
+        self._pay(p, amount, "기부")
+        p["charityTurns"] = D.CHARITY_TURNS
+        self._log(f"{p['name']} 님이 수입의 10%인 {won(amount)}을 기부했어요. "
+                  f"다음 {D.CHARITY_TURNS}번은 주사위 2개를 굴릴 수 있어요.", "good")
+        self.phase = "end"
+
+    def _a_skip_charity(self, p, a, is_host):
+        self._need_turn(p, "charity")
+        self._log(f"{p['name']} 님은 기부하지 않았어요.")
+        self.phase = "end"
+
+    # 대출
+    def _a_borrow(self, p, a, is_host):
+        if self.status != "playing" or p.get("track") != "rat":
+            raise GameError("월급 트랙에서만 은행 대출을 받을 수 있어요.")
+        try:
+            amount = int(a.get("amount", 0))
+        except (TypeError, ValueError):
+            amount = 0
+        if amount <= 0 or amount % D.BANK_UNIT or amount > 1_000_000:
+            raise GameError(f"대출은 {won(D.BANK_UNIT)} 단위로 받을 수 있어요.")
+        self._borrow(p, amount)
+
+    def _a_repay(self, p, a, is_host):
+        if self.status != "playing" or p.get("track") != "rat":
+            raise GameError("월급 트랙에서만 빚을 갚을 수 있어요.")
+        key = a.get("loan")
+        if key == "bank":
+            try:
+                amount = int(a.get("amount", 0))
+            except (TypeError, ValueError):
+                amount = 0
+            if amount <= 0 or amount % D.BANK_UNIT or amount > p["bankLoan"]:
+                raise GameError(f"은행 대출은 {won(D.BANK_UNIT)} 단위로, 빌린 금액까지만 갚을 수 있어요.")
+            if amount > p["cash"]:
+                raise GameError("현금이 부족해요.")
+            p["cash"] -= amount
+            p["bankLoan"] -= amount
+            self._log(f"{p['name']} 님이 은행 대출 {won(amount)}을 갚았어요.", "good")
+        elif key in p["loans"]:
+            loan = p["loans"][key]
+            if loan["debt"] > p["cash"]:
+                raise GameError(f"현금이 부족해요. {D.LOAN_NAMES[key]}을 다 갚으려면 {won(loan['debt'])}이 필요해요.")
+            p["cash"] -= loan["debt"]
+            del p["loans"][key]
+            self._log(f"{p['name']} 님이 {D.LOAN_NAMES[key]} {won(loan['debt'])}을 모두 갚았어요! "
+                      f"월 지출 -{won(loan['pay'])}.", "good")
+        else:
+            raise GameError("갚을 빚을 고르세요.")
+
+    # 탈출
+    def _check_escapes(self):
+        if self.status != "playing":
+            return
+        for p in self.players:
+            if p.get("track") != "rat":
+                continue
+            if passive_income(p) > total_expenses(p):
+                self.escape_order += 1
+                p["escaped"] = self.escape_order
+                if self.settings["mode"] == "escape":
+                    self._log(f"🎉 {p['name']} 님이 월급 트랙을 탈출했어요! 불로소득 {won(passive_income(p))} > "
+                              f"총지출 {won(total_expenses(p))}", "win")
+                    self._finish(p, "escape")
+                    return
+                start_cf = passive_income(p) * D.FAST_MULTIPLIER
+                p["track"] = "fast"
+                p["pos"] = 0
+                p["fast"] = {"cf": start_cf, "start": start_cf, "invests": []}
+                p["cash"] += start_cf
+                p["charityTurns"] = 0
+                p["skipTurns"] = 0
+                self._log(f"🎉 {p['name']} 님이 월급 트랙을 탈출해 자유 트랙에 올라섰어요! "
+                          f"자유 현금흐름 {won(start_cf)}을 받았어요.", "win")
+                if self.current is p and self.phase not in ("roll",):
+                    self.card = None
+                    self.phase = "end"
+
+    # 자유 트랙
+    def _move_fast(self, p, steps: int):
+        size = len(D.FAST_BOARD)
+        for i in range(1, steps + 1):
+            idx = (p["pos"] + i) % size
+            if D.FAST_BOARD[idx]["type"] == "payday":
+                p["cash"] += p["fast"]["cf"]
+                self._log(f"{p['name']} 님 자유 월급날! {won(p['fast']['cf'])}을 받았어요.", "pay")
+        p["pos"] = (p["pos"] + steps) % size
+        sp = D.FAST_BOARD[p["pos"]]
+        self.card = dict(sp, deck="fast", pos=p["pos"])
+        self.phase = "end"
+        if sp["type"] == "payday":
+            self._log(f"{p['name']} 님이 {steps}칸 움직여 자유 월급날에 도착했어요.")
+        elif sp["type"] in ("invest", "venture"):
+            owner = self.fast_owned.get(p["pos"])
+            if owner and sp["type"] == "invest":
+                self._log(f"{p['name']} 님이 {sp['name']}에 도착했지만 이미 "
+                          f"{self.get(owner)['name']} 님 소유예요.")
+            else:
+                self._log(f"{p['name']} 님이 {sp['name']}에 도착했어요 (투자금 {won(sp['cost'])}).", "card")
+                self.phase = "fastAction"
+        elif sp["type"] == "dream":
+            dream = next(d for d in D.DREAMS if d["id"] == sp["dream"])
+            self.card["name"] = dream["name"]
+            self.card["cost"] = dream["cost"]
+            if p["dream"] == sp["dream"]:
+                self._log(f"{p['name']} 님이 꿈 '{dream['name']}' 칸에 도착했어요! {won(dream['cost'])}이 있으면 이룰 수 있어요.", "card")
+                self.phase = "fastAction"
+            else:
+                self._log(f"{p['name']} 님이 '{dream['name']}' 칸에 도착했어요. 내 꿈이 아니라 지나갑니다.")
+        elif sp["type"] == "crisis":
+            loss = p["cash"] // 2 if sp["effect"] == "half" else p["cash"] // 4
+            p["cash"] -= loss
+            self._log(f"{p['name']} 님 위기: {sp['name']}! 현금 {won(loss)}을 잃었어요.", "bad")
+
+    def _a_fast_buy(self, p, a, is_host):
+        self._need_turn(p, "fastAction")
+        c = self.card
+        if p["cash"] < c["cost"]:
+            raise GameError(f"현금이 부족해요. {won(c['cost'])}이 필요해요.")
+        p["cash"] -= c["cost"]
+        if c["type"] == "invest":
+            p["fast"]["cf"] += c["cf"]
+            p["fast"]["invests"].append(c["name"])
+            self.fast_owned[c["pos"]] = p["id"]
+            self._log(f"{p['name']} 님이 {c['name']}에 투자했어요! 자유 현금흐름 +{won(c['cf'])}.", "buy")
+        elif c["type"] == "venture":
+            roll = self.rng.randint(1, 6)
+            self.dice = [roll]
+            self.roll_id += 1
+            c["roll"] = roll
+            if roll >= c["need"]:
+                p["fast"]["cf"] += c["cf"]
+                p["fast"]["invests"].append(c["name"])
+                self._log(f"{p['name']} 님 {c['name']} 성공! (주사위 {roll}) 자유 현금흐름 +{won(c['cf'])}.", "good")
+            else:
+                self._log(f"{p['name']} 님 {c['name']} 실패… (주사위 {roll}, {c['need']} 이상 필요) "
+                          f"투자금 {won(c['cost'])}을 잃었어요.", "bad")
+        elif c["type"] == "dream":
+            self._log(f"🏆 {p['name']} 님이 꿈 '{c['name']}'을(를) 이뤘어요!", "win")
+            self._finish(p, "dream")
+            return
+        self.phase = "end"
+        if p["fast"]["cf"] - p["fast"]["start"] >= D.FAST_GOAL:
+            self._log(f"🏆 {p['name']} 님이 자유 현금흐름을 {won(D.FAST_GOAL)} 넘게 늘려 승리했어요!", "win")
+            self._finish(p, "cashflow")
+
+    # 차례 넘기기
+    def _a_end_turn(self, p, a, is_host):
+        self._need_turn(p, "end", "dealDone", "market", "fastAction")
+        self._next_turn()
+
+    def _a_force_skip(self, p, a, is_host):
+        self._need_host(is_host)
+        if self.status != "playing":
+            raise GameError("게임 중이 아니에요.")
+        self._log(f"방장이 {self.current['name']} 님 차례를 넘겼어요.")
+        self._next_turn()
+
+    def _next_turn(self):
+        self.card = None
+        self.dice = []
+        n = len(self.players)
+        for _ in range(n * (D.JOBLOSS_SKIP + 2)):
+            self.turn = (self.turn + 1) % n
+            q = self.current
+            if q["skipTurns"] > 0:
+                q["skipTurns"] -= 1
+                self._log(f"{q['name']} 님은 실직 중이라 이번 차례를 쉽니다.")
+                continue
+            break
+        self.phase = "roll"
+        self._log(f"{self.current['name']} 님 차례입니다.", "turn")
+
+    # 종료
+    def _finish(self, winner, reason):
+        self.status = "ended"
+        self.winner_id = winner["id"] if winner else None
+        self.end_reason = reason
+        self.phase = None
+
+    def _a_end_game(self, p, a, is_host):
+        self._need_host(is_host)
+        if self.status != "playing":
+            raise GameError("게임 중이 아니에요.")
+        self._log("방장이 게임을 끝냈어요.", "big")
+        self._finish(None, "host")
+
+    def _a_back_to_lobby(self, p, a, is_host):
+        self._need_host(is_host)
+        if self.status != "ended":
+            raise GameError("게임이 끝난 뒤에 할 수 있어요.")
+        self.status = "lobby"
+        self._reset_game_state()
+        self._log("대기실로 돌아왔어요. 방장이 다시 시작할 수 있어요.", "big")
+
+    def ranking(self):
+        def key(p):
+            if p["id"] == self.winner_id:
+                return (3, 0, 0)
+            if p.get("track") == "fast":
+                return (2, p["fast"]["cf"] - p["fast"]["start"], -p["escaped"])
+            exp = total_expenses(p) or 1
+            return (1, passive_income(p) / exp, p["cash"])
+        return [p["id"] for p in sorted(self.players, key=key, reverse=True)]
+
+    # ── 화면에 보낼 상태 ──────────────────────────────
+    def public_player(self, p):
+        out = {k: v for k, v in p.items() if k != "token"}
+        if self.status != "lobby" and "salary" in p:
+            out["calc"] = {
+                "passive": passive_income(p),
+                "income": total_income(p),
+                "expenses": total_expenses(p),
+                "cashflow": monthly_cashflow(p),
+                "bankInterest": bank_interest(p),
+            }
+        return out
+
+    def state(self):
+        return {
+            "code": self.code,
+            "status": self.status,
+            "hostId": self.host_id,
+            "settings": self.settings,
+            "players": [self.public_player(p) for p in self.players],
+            "turn": self.current["id"] if self.status == "playing" and self.players else None,
+            "phase": self.phase,
+            "card": self.card,
+            "dice": self.dice,
+            "rollId": self.roll_id,
+            "log": self.log[-40:],
+            "winnerId": self.winner_id,
+            "endReason": self.end_reason,
+            "ranking": self.ranking() if self.status == "ended" else None,
+            "fastOwned": {str(k): v for k, v in self.fast_owned.items()},
+            "version": self.version,
+        }
