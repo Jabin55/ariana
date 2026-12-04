@@ -258,6 +258,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   border-radius: 18px; color: #f6fbf9; background: #17372f;
 }
 .track-fast { color: #fff8ed; background: #342b47; }
+.track-rat { position: relative; }
 .track-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 0 2px 10px; }
 .track-title { display: flex; flex: none; align-items: center; gap: clamp(6px, 1.7cqi, 12px); }
 .track-header h2 { margin: 0; font-size: clamp(21px, 4vw, 30px); white-space: nowrap; }
@@ -422,6 +423,15 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
     width: 9.7%; min-height: 7.3%; border-radius: 9px;
   }
   .track-rat .space-pawns { border-bottom-left-radius: 9px; border-bottom-right-radius: 9px; }
+}
+@container (min-width: 40rem) {
+  /* 전체 화면에서 쳇바퀴 원을 위로 올려 스크롤 없이 보이게 한다.
+     제목·내 위치는 원 바깥의 빈 모서리에 겹쳐 두고, 원 크기는 화면 높이에 맞춘다. */
+  .track-rat .track-header {
+    position: absolute; z-index: 2; inset: 12px 12px auto; margin: 0; pointer-events: none;
+  }
+  .track-rat .track-header > * { pointer-events: auto; }
+  .track-rat .track-board { width: min(100%, max(560px, calc(100dvh - 90px))); margin-inline: auto; }
 }
 
 .center {
