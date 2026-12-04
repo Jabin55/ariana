@@ -431,7 +431,21 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
     position: absolute; z-index: 2; inset: 12px 12px auto; margin: 0; pointer-events: none;
   }
   .track-rat .track-header > * { pointer-events: auto; }
-  .track-rat .track-board { width: min(100%, max(560px, calc(100dvh - 90px))); margin-inline: auto; }
+  .track-rat .track-board { --board: min(100cqi, max(560px, calc(100dvh - 90px))); width: var(--board); margin-inline: auto; }
+  /* 원이 작아진 만큼 가운데 칸(주사위·카드 더미·진행 칸)과 글자도 원 크기에 맞춰 줄인다. */
+  .track-rat .track-hub {
+    --activity-height: calc(var(--board) * .25);
+    width: calc(var(--board) * .5); padding: calc(var(--board) * .012); gap: calc(var(--board) * .008);
+    grid-template-rows: calc(var(--board) * .058) auto;
+    font-size: clamp(11px, calc(var(--board) * .02), 15px);
+  }
+  .track-rat .track-hub .btn { font-size: 1em; }
+  .track-rat .board-roll { gap: calc(var(--board) * .008); }
+  .track-rat .board-roll .btn { height: calc(var(--board) * .055); }
+  .track-rat .track-decks { grid-auto-rows: calc(var(--board) * .05); gap: calc(var(--board) * .006); }
+  .track-rat .track-decks .deck-button { font-size: 1.1em; }
+  .track-rat .center { padding: calc(var(--board) * .012); gap: 6px; }
+  .track-rat .die { width: calc(var(--board) * .05); font-size: calc(var(--board) * .026); border-radius: 7px; }
 }
 
 .center {
