@@ -439,6 +439,8 @@ function gameView() {
       h("span", { class: "row" }, h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName)),
       h("span", { class: "conn" + (connected ? "" : " bad") }, connected ? "● 연결됨" : "● 연결 끊김, 다시 연결하는 중"),
       h("span", { class: "spacer" }),
+      S.status === "playing" && m.track === "rat" &&
+        h("button", { id: "claim-payday", class: "btn", onclick: () => send("claimPayday") }, "월급 수령"),
       hostClaim(),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
@@ -646,23 +648,8 @@ function centerView(myTurn) {
     return out;
   }
   const A = [];
-  if (S.payday) {
-    A.push(h("div", { class: "payday-box" },
-      h("div", {},
-        h("b", {}, `받을 월급 ${won(S.payday.amount)}`),
-        S.payday.count > 1 && h("span", { class: "small" }, ` · 월급날 ${S.payday.count}번`),
-        h("div", { class: "muted small" }, "차례를 끝내기 전에 받아야 해요."),
-      ),
-      h("button", { class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
-    ));
-  }
   const end = (label = "차례 끝내기") => h("button", { class: "btn primary big", onclick: () => send("endTurn") }, label);
   switch (S.phase) {
-    case "paydayLanding":
-      if (META.ratBoard[m.pos] === "market") {
-        A.push(h("button", { class: "btn primary", onclick: () => send("resolveLanding") }, "시장 카드 보기"));
-      } else A.push(end());
-      break;
     case "roll":
       if (m.track === "fast") A.push(h("button", { class: "btn primary big", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)"));
       else if (m.charityTurns > 0) {

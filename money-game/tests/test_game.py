@@ -167,6 +167,7 @@ def test_payday_claim_only_during_own_turn_and_expires_when_skipped():
     room.rng.randint = lambda a, b: 1
     room.act(player["id"], {"type": "roll"})
     assert room.phase == "end" and room.payday == {"count": 1, "amount": monthly_cashflow(player)}
+    assert "payday" not in room.state()
     assert player["cash"] == cash
     with pytest.raises(GameError):
         room.act(other["id"], {"type": "claimPayday"})
@@ -194,7 +195,8 @@ def test_multiple_paydays_can_fund_landing_expenses_before_automatic_borrowing()
     room.decks["spend"].pile = [{"name": "지출", "cost": amount}]
     room.act(player["id"], {"type": "roll", "dice": 2})
     assert room.payday == {"count": 2, "amount": amount}
-    assert room.phase == "paydayLanding" and player["cash"] == player["bankLoan"] == 0
+    assert room.phase == "end" and room.card["paid"] == amount
+    assert player["cash"] == -amount and player["bankLoan"] == 0
     room.act(player["id"], {"type": "claimPayday"})
     assert room.phase == "end" and room.card["paid"] == amount
     assert player["cash"] == player["bankLoan"] == 0
@@ -203,29 +205,27 @@ def test_multiple_paydays_can_fund_landing_expenses_before_automatic_borrowing()
 def test_ending_turn_without_collecting_still_applies_the_landing_expense():
     room = make_room(n=1)
     player = room.current
-    cash = player["cash"]
+    player["cash"] = 0
     player["pos"] = len(D.RAT_BOARD) - 1
     room.rng.randint = lambda a, b: 3
     room.decks["spend"].pile = [{"name": "지출", "cost": 10}]
     room.act(player["id"], {"type": "roll"})
-    assert room.phase == "paydayLanding" and room.payday
+    assert room.phase == "end" and room.payday
+    assert player["cash"] == -10 and player["bankLoan"] == 0
     room.act(player["id"], {"type": "endTurn"})
-    assert player["cash"] == cash - 10 and room.payday is None
+    assert player["cash"] == D.BANK_UNIT - 10 and player["bankLoan"] == D.BANK_UNIT
+    assert room.payday is None
 
 
-def test_market_can_be_opened_without_forfeiting_payday():
+def test_market_opens_normally_with_an_unclaimed_payday():
     room = make_room(n=1)
     player = room.current
     player["pos"] = 5
     room.rng.randint = lambda a, b: 3
     room.decks["market"].pile = [{"type": "offer", "text": "매수 제안"}]
     room.act(player["id"], {"type": "roll"})
-    with pytest.raises(GameError):
-        room.act(player["id"], {"type": "endTurn"})
-    room.act(player["id"], {"type": "resolveLanding"})
     assert room.phase == "market" and room.payday
-    with pytest.raises(GameError):
-        room.act(player["id"], {"type": "resolveLanding"})
+    assert room.card["type"] == "offer"
     room.act(player["id"], {"type": "claimPayday"})
     assert room.phase == "market" and room.payday is None
 

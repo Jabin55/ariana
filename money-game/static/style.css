@@ -280,10 +280,6 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .card.fast { border-color: #fcd34d; } .card.fast .kind { color: var(--gold); }
 
 .actions { display: flex; flex-direction: column; gap: 8px; }
-.payday-box {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 10px; border: 1px solid #a7d7b7; border-radius: 10px; background: #f0faf3;
-}
 .sellbox { border: 1px dashed #a78bfa; border-radius: 10px; padding: 10px; background: #faf5ff; }
 .sellbox h4 { margin: 0 0 6px; }
 

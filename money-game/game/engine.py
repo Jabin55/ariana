@@ -233,12 +233,19 @@ class Room:
                   f"(월 이자 +{won(units * D.BANK_RATE)}).", "loan")
 
     def _pay(self, p, amount: int, reason: str):
-        """돈을 낸다. 현금이 모자라면 은행에서 자동으로 빌린다 (월급 트랙)."""
+        """돈을 내고, 받을 월급이 있으면 차례가 끝날 때까지 대출 정산을 미룬다."""
         if amount <= 0:
             return
-        if p["cash"] < amount:
-            self._borrow(p, amount - p["cash"], auto=True)
         p["cash"] -= amount
+        if not self._has_payday_funds(p):
+            self._settle_cash_shortfall(p)
+
+    def _has_payday_funds(self, p):
+        return self.current is p and self.payday is not None and self.payday["amount"] > 0
+
+    def _settle_cash_shortfall(self, p):
+        if p["cash"] < 0:
+            self._borrow(p, -p["cash"], auto=True)
 
     # ── 행동 처리 ──────────────────────────────────────
     def act(self, pid: str, a: dict):
@@ -250,7 +257,7 @@ class Room:
             "start": self._a_start, "kick": self._a_kick, "addNpc": self._a_add_npc,
             "pickJob": self._a_pick_job, "confirmJob": self._a_confirm_job,
             "roll": self._a_roll, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
-            "claimPayday": self._a_claim_payday, "resolveLanding": self._a_resolve_landing,
+            "claimPayday": self._a_claim_payday,
             "pass": self._a_pass, "sellStock": self._a_sell_stock, "sellAsset": self._a_sell_asset,
             "donate": self._a_donate, "skipCharity": self._a_skip_charity, "endTurn": self._a_end_turn,
             "borrow": self._a_borrow, "repay": self._a_repay,
@@ -359,10 +366,7 @@ class Room:
         space = D.RAT_BOARD[p["pos"]]
         self._log(f"{p['name']} 님이 {steps}칸 움직여 '{D.SPACE_NAMES[space]}' 칸에 도착했어요.")
         self.card = None
-        if self.payday and self.payday["amount"] > 0 and space in ("market", "spend", "jobloss"):
-            self.phase = "paydayLanding"
-        else:
-            self._land_rat(p, space)
+        self._land_rat(p, space)
 
     def _a_claim_payday(self, p, a, is_host):
         self._need_turn(p)
@@ -372,12 +376,7 @@ class Room:
         self.payday = None
         p["cash"] += amount
         self._log(f"{p['name']} 님이 월급 {won(amount)}을 받았어요.", "pay")
-        if self.phase == "paydayLanding":
-            self._land_rat(p, D.RAT_BOARD[p["pos"]])
-
-    def _a_resolve_landing(self, p, a, is_host):
-        self._need_turn(p, "paydayLanding")
-        self._land_rat(p, D.RAT_BOARD[p["pos"]])
+        self._settle_cash_shortfall(p)
 
     def _land_rat(self, p, space):
         if space == "payday":
@@ -523,8 +522,8 @@ class Room:
         p["cash"] += proceeds
         self._log(f"{p['name']} 님이 {asset['name']}을(를) {won(c['price'])}에 팔았어요 "
                   f"(대출 {won(asset['mortgage'])} 갚고 {won(proceeds)} 받음).", "sell")
-        if p["cash"] < 0:
-            self._borrow(p, -p["cash"], auto=True)
+        if not self._has_payday_funds(p):
+            self._settle_cash_shortfall(p)
 
     # 소비
     def _spend(self, p):
@@ -599,7 +598,7 @@ class Room:
         if self.status != "playing":
             return
         for p in self.players:
-            if p.get("track") != "rat":
+            if p.get("track") != "rat" or p["cash"] < 0:
                 continue
             if passive_income(p) > total_expenses(p):
                 self.escape_order += 1
@@ -698,20 +697,13 @@ class Room:
 
     # 차례 넘기기
     def _a_end_turn(self, p, a, is_host):
-        self._need_turn(p, "end", "dealDone", "market", "fastAction", "paydayLanding")
-        if self.phase == "paydayLanding":
-            space = D.RAT_BOARD[p["pos"]]
-            if space == "market":
-                raise GameError("시장 카드를 먼저 확인해 주세요.")
-            self._land_rat(p, space)
+        self._need_turn(p, "end", "dealDone", "market", "fastAction")
         self._next_turn()
 
     def _a_force_skip(self, p, a, is_host):
         self._need_host(is_host)
         if self.status != "playing":
             raise GameError("게임 중이 아니에요.")
-        if self.phase == "paydayLanding":
-            self._land_rat(self.current, D.RAT_BOARD[self.current["pos"]])
         self._log(f"방장이 {self.current['name']} 님 차례를 넘겼어요.")
         self._next_turn()
 
@@ -719,6 +711,7 @@ class Room:
         if self.payday:
             self._log(f"{self.current['name']} 님이 월급 {won(self.payday['amount'])}을 수령하지 않고 차례를 마쳤어요.")
             self.payday = None
+            self._settle_cash_shortfall(self.current)
         self.card = None
         self.dice = []
         n = len(self.players)
@@ -735,6 +728,8 @@ class Room:
 
     # 종료
     def _finish(self, winner, reason):
+        if self.payday:
+            self._settle_cash_shortfall(self.current)
         self.status = "ended"
         self.winner_id = winner["id"] if winner else None
         self.end_reason = reason
@@ -799,7 +794,6 @@ class Room:
             "card": self.card,
             "dice": self.dice,
             "rollId": self.roll_id,
-            "payday": self.payday,
             "log": self.log[-40:],
             "winnerId": self.winner_id,
             "endReason": self.end_reason,
