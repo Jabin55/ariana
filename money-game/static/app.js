@@ -824,11 +824,10 @@ function statement(m) {
   const loanRows = Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" }, h("td", {}, META.loanNames[key]), h("td", {}, won(l.pay))));
   const summaryPanel = h("div", { class: "panel fs" },
     h("h3", {}, "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
-    // 현금과 월급날 받는 돈을 표의 한 행에 나란히 보여 준다 (휴대폰에서도 한 행).
-    h("table", { class: "fs-summary", "aria-label": "현금과 월급날 받는 돈" },
-      h("tr", {},
-        h("th", { scope: "row" }, "현금"), h("td", { class: "num" }, won(m.cash)),
-        h("th", { scope: "row" }, "월급날 받는 돈"), h("td", { class: "num " + cls(k.cashflow) }, signed(k.cashflow)))),
+    // 현금과 월급날 받는 돈을 표의 한 행에 나란히 보여 준다. 가운데 세로선이 정확히 반(50:50)에 온다.
+    h("dl", { class: "fs-summary" },
+      h("div", {}, h("dt", {}, "현금"), h("dd", { class: "num" }, won(m.cash))),
+      h("div", {}, h("dt", {}, "월급날 받는 돈"), h("dd", { class: "num " + cls(k.cashflow) }, signed(k.cashflow)))),
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
   );
