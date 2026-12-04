@@ -177,12 +177,9 @@ setInterval(() => {
 function render() {
   const focus = document.activeElement && document.activeElement.id;
   const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  const dreamScroll = document.getElementById("dream-picker")?.scrollTop;
   $app.replaceChildren(!session ? (pendingRoom ? roomEntryView() : homeView()) : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
     : S.status === "lobby" ? lobbyView() : S.status === "drawing" ? jobDrawView() : gameView());
   positionJobShuffle();
-  const dreamPicker = document.getElementById("dream-picker");
-  if (dreamPicker && dreamScroll) dreamPicker.scrollTop = dreamScroll;
   if (focus) {
     const el = document.getElementById(focus);
     if (el) { el.focus(); try { el.setSelectionRange(...sel); } catch { /* number input */ } }
@@ -484,13 +481,14 @@ function gameView() {
       leaveButton(),
     ),
     h("div", { class: "game" },
+      playerCardsView(),
       boardView(m),
-      h("div", { class: "center" }, centerView(myTurn)),
       h("div", { class: "side" },
-        m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
-        othersView(),
-        h("div", { class: "panel" }, h("h3", {}, "진행 기록"),
-          h("div", { class: "log" }, [...S.log].reverse().map((l) => h("div", { class: "k-" + l.k }, l.t)))),
+        h("div", { class: "center" }, centerView(myTurn)),
+        h("div", { class: "game-details" },
+          m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
+          h("div", { class: "panel" }, h("h3", {}, "진행 기록"),
+            h("div", { class: "log" }, [...S.log].reverse().map((l) => h("div", { class: "k-" + l.k }, l.t))))),
       ),
     ),
     S.status === "ended" && !endHidden && endOverlay(),
@@ -841,29 +839,34 @@ function fastStatement(m) {
   );
 }
 
-function othersView() {
-  return h("div", { class: "panel" }, h("h3", {}, "플레이어"),
-    h("div", { class: "others" }, S.players.map((p) => {
-      const k = p.calc || {};
+function playerCardsView() {
+  const stat = (label, value, tone) => h("div", {}, h("dt", {}, label), h("dd", { class: tone }, value));
+  return h("section", { class: "player-rail", "aria-labelledby": "players-heading" },
+    h("h2", { id: "players-heading" }, "플레이어"),
+    h("ul", { class: "player-cards" }, S.players.map((p) => {
+      const k = p.calc;
       const fast = p.track === "fast";
-      const pct = fast ? Math.min(100, ((p.fast.cf - p.fast.start) / META.fastGoal) * 100)
-        : k.expenses ? Math.min(100, (k.passive / k.expenses) * 100) : 0;
-      return h("div", { class: "pl" + (p.id === S.turn ? " turn" : "") },
-        h("div", { class: "head" },
+      const progress = fast ? (p.fast.cf - p.fast.start) / META.fastGoal : k.expenses ? k.passive / k.expenses : 0;
+      const current = p.id === S.turn;
+      return h("li", { class: "panel player-card" + (current ? " current" : "") },
+        h("div", { class: "row player-card-name" },
           h("span", { class: "dot", style: { background: p.color } }), h("b", {}, p.name),
           p.id === ME && h("span", { class: "muted small" }, "(나)"),
-          h("span", { class: "muted small" }, p.jobName),
+          current && h("span", { class: "badge" }, "현재 차례")),
+        h("div", { class: "row player-card-meta" },
+          h("span", { class: "muted" }, p.jobName),
           p.id === S.hostId && h("span", { class: "badge" }, "방장"),
           p.isNpc && h("span", { class: "badge" }, "NPC"),
           fast && h("span", { class: "badge fast" }, "패스트트랙"),
           p.skipTurns > 0 && h("span", { class: "badge off" }, `쉼 ${p.skipTurns}`),
           !p.connected && h("span", { class: "badge off" }, "연결 안 됨")),
-        h("div", { class: "stats num" },
-          h("span", {}, "현금 ", h("b", {}, won(p.cash))),
-          fast ? h("span", {}, "자유 현금흐름 ", h("b", {}, won(p.fast.cf)))
-            : [h("span", {}, "월 현금흐름 ", h("b", { class: cls(k.cashflow) }, signed(k.cashflow))),
-               h("span", {}, "불로소득 ", h("b", {}, `${won(k.passive)} / ${won(k.expenses)}`))]),
-        h("div", { class: "progress" + (fast ? " gold" : "") }, h("div", { style: { width: pct + "%" } })));
+        h("dl", { class: "player-card-stats num" },
+          stat("현금", won(p.cash)),
+          fast ? stat("패스트트랙 수입", won(p.fast.cf), "pos")
+            : [stat("월 현금흐름", signed(k.cashflow), cls(k.cashflow)),
+               stat("불로소득 / 총지출", `${won(k.passive)} / ${won(k.expenses)}`)]),
+        h("div", { class: "progress" + (fast ? " gold" : "") },
+          h("div", { style: { width: Math.max(0, Math.min(100, progress * 100)) + "%" } })));
     })));
 }
 
