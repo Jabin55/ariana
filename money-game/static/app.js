@@ -277,7 +277,17 @@ function homeView() {
         h("button", { class: "btn good big", type: "submit" }, "방 찾기"),
       ),
     ),
-    h("footer", {}, h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법 보기")),
+    h("footer", { class: "row", style: { justifyContent: "center" } },
+      h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법 보기"),
+      // 탈출하지 않고도 패스트트랙을 바로 둘러볼 수 있는 연습 방 (컴퓨터 상대와 둘이서)
+      h("button", { id: "fast-preview", class: "btn", onclick: async (event) => {
+        event.currentTarget.disabled = true;
+        try {
+          const result = await api("/api/rooms/fast-preview", {});
+          saveSession({ code: result.code, token: result.token, playerId: result.playerId });
+          render(); connect();
+        } catch (error) { toast(error.message, true); render(); }
+      } }, "패스트트랙 미리 보기")),
   );
 }
 
@@ -853,7 +863,7 @@ function statement(m) {
         h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "부채"))),
         Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" },
           h("td", {}, META.loanNames[key], " ",
-            h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "다 갚기")),
+            h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "갚기")),
           h("td", {}, won(l.debt)))),
         (m.assets || []).filter((a) => a.mortgage > 0).map((a) => h("tr", { class: "sub" }, h("td", {}, `${a.name} 대출`), h("td", {}, won(a.mortgage)))),
         h("tr", { class: "sub" }, h("td", {}, "은행 대출"), h("td", {}, won(m.bankLoan))),

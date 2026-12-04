@@ -676,6 +676,21 @@ class Room:
                     self._clear_stock_trade()
                     self.phase = "end"
 
+    def setup_fast_preview(self, pid: str):
+        """패스트트랙 미리 보기 방: 직업을 나눠 주고 pid 참가자를 바로 패스트트랙으로 보낸 뒤 그 사람 차례로 시작한다."""
+        self._a_start(self.players[0], {}, True)
+        for player in self.players:
+            self.job_picks[player["id"]] = self.available_job_cards(player["id"])[0]
+        for player in self.players:
+            self._a_confirm_job(player, {}, True)
+        p = self.get(pid)
+        need = total_expenses(p) - passive_income(p) + D.FAST_ROUND_UNIT
+        p["assets"].append({"id": 0, "kind": "preview", "name": "미리 보기용 사업", "cost": 0, "mortgage": 0, "cf": need})
+        self.turn = self.players.index(p)
+        self.phase = "roll"
+        self._check_escapes()
+        self._log("패스트트랙 미리 보기 방이에요. 주사위를 굴려 패스트트랙을 돌아보세요.", "big")
+
     # 자유 트랙
     def _move_fast(self, p, steps: int):
         size = len(D.FAST_BOARD)

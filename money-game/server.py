@@ -162,6 +162,17 @@ async def create_room(body: NameIn):
     return _session_info(room, p)
 
 
+@app.post("/api/rooms/fast-preview")
+async def fast_preview_room():
+    """패스트트랙이 어떻게 생겼는지 바로 볼 수 있도록, 이미 탈출한 상태로 시작하는 연습 방을 만든다."""
+    room = _new_room(name="패스트트랙 미리 보기", mode="full")
+    me = room.add_player("나", dream=D.DREAMS[0]["id"])
+    room.add_player("컴퓨터 상대", npc=True)
+    room.setup_fast_preview(me["id"])
+    rooms[room.code] = room
+    return _session_info(room, me)
+
+
 @app.get("/api/rooms/{code}")
 async def room_info(code: str):
     room = _find_room(code)

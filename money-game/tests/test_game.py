@@ -352,7 +352,7 @@ def test_dream_options_match_fast_track_tiles():
     assert all(dream["cost"] > 0 and any("가" <= c <= "힣" for c in dream["name"]) for dream in D.DREAMS)
     assert all(dream["description"].strip() for dream in D.DREAMS)
     assert dreams["spa_trip"] == 21_000 and dreams["ocean"] == 35_000
-    assert dreams["children_hospital"] == 70_000 and dreams["basketball_team"] == 38_500_000
+    assert dreams["children_hospital"] == 70_000 and dreams["basketball_team"] == 385_000
 
 
 def test_fast_track_pays_rounded_income_and_wins_at_exact_goal():
@@ -753,3 +753,24 @@ def test_server_multiplayer_flow():
         assert all("token" not in p for p in s["players"])
     with client.websocket_connect(f"/ws/{code}?token=wrong") as bad:
         assert bad.receive_json()["type"] == "gone"
+
+
+def test_fast_preview_room_starts_on_fast_track_with_my_turn():
+    import server
+
+    with TestClient(server.app) as client:
+        me = client.post("/api/rooms/fast-preview", json={}).json()
+        room = server.rooms[me["code"]]
+        player = room.get(me["playerId"])
+        assert room.status == "playing"
+        assert player["track"] == "fast" and player["pos"] == 0
+        assert room.current is player and room.phase == "roll"
+        room.act(player["id"], {"type": "roll"})
+        assert room.get(player["id"])["track"] == "fast"
+
+
+def test_dream_prices_for_jet_and_basketball_team():
+    jet = next(d for d in D.DREAMS if d["id"] == "private_jet")
+    team = next(d for d in D.DREAMS if d["id"] == "basketball_team")
+    assert jet["cost"] == 112_000      # 11억 2,000만원
+    assert team["cost"] == 385_000     # 38억 5,000만원
