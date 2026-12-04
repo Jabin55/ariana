@@ -366,7 +366,8 @@ function dreamPicker(selectedId, selectDream) {
 // 대기실
 function lobbyView() {
   const link = `${location.origin}/?room=${S.code}`;
-  const canAddNpc = isHost() && S.players.length === 1;
+  const host = isHost();
+  const canAddNpc = host && S.players.length === 1;
   return h("div", { class: "lobby room-lobby" },
     h("header", { class: "panel lobby-header" },
       h("h2", { class: "room-title" }, S.roomName),
@@ -378,12 +379,14 @@ function lobbyView() {
         h("strong", { class: "room-code" }, S.code)),
       h("div", { class: "lobby-actions" },
         h("button", { class: "btn", onclick: () => navigator.clipboard.writeText(link).then(() => toast("초대 주소를 복사했어요.")) }, "초대 주소 복사"),
-        h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
+        host && h("button", { class: "btn primary", onclick: () => send("start") }, "게임 시작"),
         leaveButton("btn")),
       h("p", { class: "muted small lobby-note" }, "게임 시작 전까지 친구가 들어올 수 있어요."),
     ),
     h("div", { class: "panel" },
-      h("h3", {}, `접속자 목록 (${S.players.length}명)`),
+      h("div", { class: "lobby-roster-heading" },
+        h("h3", {}, `접속자 목록 (${S.players.length}명)`),
+        canAddNpc && h("button", { class: "btn", onclick: () => send("addNpc") }, "NPC 추가")),
       h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
         h("span", { class: "dot", style: { background: p.color } }),
         h("b", {}, p.name), p.id === ME && h("span", { class: "muted small" }, "(나)"),
@@ -391,15 +394,10 @@ function lobbyView() {
         p.isNpc && h("span", { class: "badge" }, "NPC"),
         !p.connected && h("span", { class: "badge off" }, "연결 안 됨"),
         h("span", { class: "muted small", style: { marginLeft: "auto" } }, p.dream ? `꿈: ${dreamOf(p.dream).name}` : "꿈: (시작할 때 무작위)"),
-        isHost() && p.id !== ME && h("button", { class: "btn tiny", onclick: () => send("kick", { player: p.id }) }, p.isNpc ? "NPC 빼기" : "내보내기"),
+        host && p.id !== ME && h("button", { class: "btn tiny", onclick: () => send("kick", { player: p.id }) }, p.isNpc ? "NPC 빼기" : "내보내기"),
       ))),
       h("div", { class: "row", style: { marginTop: "8px" } }, hostClaim()),
-    ),
-    h("div", { class: "panel row" },
-      canAddNpc && h("button", { class: "btn big", onclick: () => send("addNpc") }, "NPC 추가"),
-      isHost()
-        ? h("button", { class: "btn primary big", onclick: () => send("start") }, "게임 시작")
-        : h("p", { class: "muted" }, "방장이 게임을 시작하기를 기다리는 중…"),
+      !host && h("p", { class: "muted" }, "방장이 게임을 시작하기를 기다리는 중…"),
     ),
   );
 }
