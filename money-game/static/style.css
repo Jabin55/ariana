@@ -26,6 +26,15 @@
 /* 처음 화면·꿈 고르기·대기실·직업 뽑기 화면의 너비 (게임 화면은 넓게 따로 씀) */
 :root { --page-width: 900px; }
 .bank-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+/* 은행: 재무제표 칸과 구별되도록 남색 테두리와 옅은 파란 바탕, 보드판 아래에 한 줄로 */
+.board-col { grid-area: board; min-width: 0; display: grid; gap: var(--game-gap); align-content: start; }
+.board-col > .track-panel { grid-area: auto; }
+.bank {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
+  border: 2px solid #1e3a8a; background: #f2f6ff; padding: 10px 16px;
+}
+.bank .bank-head { margin: 0; color: #1e3a8a; }
+.bank-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bank-head .small { font-weight: 400; }
 html, body { margin: 0; }
 body {
@@ -431,7 +440,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
     position: absolute; z-index: 2; inset: 12px 12px auto; margin: 0; pointer-events: none;
   }
   .track-rat .track-header > * { pointer-events: auto; }
-  .track-rat .track-board { --board: min(100cqi, max(560px, calc(100dvh - 90px))); width: var(--board); margin-inline: auto; }
+  .track-rat .track-board { --board: min(100cqi, max(560px, calc(100dvh - 185px)));  /* 아래 은행 줄까지 한 화면에 */ width: var(--board); margin-inline: auto; }
   /* 원이 작아진 만큼 가운데 칸(주사위·카드 더미·진행 칸)과 글자도 원 크기에 맞춰 줄인다. */
   .track-rat .track-hub {
     --activity-height: calc(var(--board) * .25);

@@ -510,10 +510,13 @@ function gameView() {
     // 패스트트랙: 넓은 화면에서는 오른쪽 재무 칸을 빼고, 그 정보를 보드 안 주사위 아래로 옮겨 보드를 넓게 쓴다.
     h("div", { class: "game" + (m.track === "fast" ? " game-fast" : "") },
       playerCardsView(),
-      boardView(m, myTurn),
+      // 은행은 재무제표와 따로 된 공간이라 쳇바퀴 보드판 바로 아래에 가로로 길게 둔다.
+      h("div", { class: "board-col" },
+        boardView(m, myTurn),
+        m.track !== "fast" && S.status === "playing" && bankView(m),
+      ),
       h("div", { class: "side" },
         m.track === "fast" ? fastStatement(m) : statement(m),
-        m.track !== "fast" && S.status === "playing" && bankView(m),
       ),
     ),
     S.status === "ended" && !endHidden && endOverlay(),
@@ -887,10 +890,10 @@ function statement(m) {
 
 function bankView(m) {
   const unit = META.bankUnit;
-  return h("section", { class: "panel", "aria-labelledby": "bank-heading" },
-    h("h3", { id: "bank-heading", class: "bank-head" }, "은행",
+  return h("section", { class: "panel bank", "aria-labelledby": "bank-heading" },
+    h("h3", { id: "bank-heading", class: "bank-head" }, "🏦 은행",
       h("span", { class: "muted small" }, `${won(unit)} 단위. 월 이자 ${Math.round(META.bankRate / unit * 100)}%`)),
-    h("div", { class: "row" },
+    h("div", { class: "bank-controls" },
       input("bankAmt", { type: "number", min: unit, step: unit, placeholder: String(unit), "aria-label": "대출·상환 금액 (만원)", style: { width: "120px" } }),
       h("button", { class: "btn", onclick: () => send("borrow", { amount: Number(inputs.bankAmt || unit) }) }, "빌리기"),
       h("button", { class: "btn", disabled: !m.bankLoan, onclick: () => send("repay", { loan: "bank", amount: Number(inputs.bankAmt || unit) }) }, "갚기")),
