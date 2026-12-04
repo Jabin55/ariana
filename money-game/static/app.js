@@ -579,6 +579,7 @@ function gameView() {
         m.track === "fast" ? fastStatement(m) : statement(m),
       ),
     ),
+    paydayModalView(),
     S.paused && S.status === "playing" && h("div", { class: "pause-banner", role: "status" },
       "⏸ 일시정지 중이에요", h("span", {}, isHost() ? "설명이 끝나면 위의 「정지해제」를 누르세요." : "선생님 설명을 들어 주세요. 정지가 풀리면 계속할 수 있어요.")),
     S.status === "ended" && !endHidden && endOverlay(),
@@ -663,8 +664,9 @@ function boardView(m, myTurn) {
         h("h2", { id: "track-heading" }, heading),
         !fast && S.status === "playing" && !spectating() &&
           h("button", { id: "claim-payday", type: "button", class: "btn good", onclick: () => {
-            const box = manualCalc() && document.getElementById("calcAnswer");
-            if (box) { box.focus(); box.scrollIntoView({ block: "center" }); } else send("claimPayday");
+            // 직접 계산 모드에서는 월급 계산 창을 띄운다
+            if (manualCalc()) { paydayModal = { had: S.paydayCount > 0 && S.turn === ME }; render(); document.getElementById("calcAnswer")?.focus(); }
+            else send("claimPayday");
           } }, "월급 수령"),
       ),
       h("button", {
@@ -804,6 +806,11 @@ function calcBox(cur, myTurn) {
   const how = check
     ? `손익계산서 자산 목록의 월 현금흐름을 모두 더해요. (새 자산 ${signed(check.gain)})`
     : `총수입 − 총지출${count > 1 ? ` (월급날을 ${count}번 지나서 × ${count})` : ""}`;
+  if (!check && myTurn) {
+    return h("div", { class: "calcbox", id: "calc-box" },
+      h("h4", {}, "월급날이에요!"),
+      h("p", {}, "위의 「월급 수령」을 눌러 이번에 받을 돈을 계산하세요."));
+  }
   const submit = () => {
     const answer = (inputs.calcAnswer || "").trim();
     if (!answer) return toast("계산한 금액을 입력하세요.", true);
@@ -818,6 +825,43 @@ function calcBox(cur, myTurn) {
       h("span", { class: "small" }, "만원"),
       h("button", { class: "btn primary", type: "submit" }, check ? "확인" : "받기")),
   );
+}
+
+// 직접 계산 모드: 「월급 수령」을 누르면 뜨는 월급 계산 창
+let paydayModal = null;
+function paydayModalView() {
+  if (!paydayModal) return null;
+  const mine = me();
+  const myTurn = S.status === "playing" && S.turn === ME;
+  if (!manualCalc() || !mine || S.paused || (paydayModal.had && (!myTurn || !S.paydayCount))) {
+    paydayModal = null;  // 받았거나 차례가 끝나면 닫는다
+    return null;
+  }
+  const close = () => { paydayModal = null; delete inputs.calcAnswer; render(); };
+  const count = S.paydayCount;
+  const fb = S.calcFeedback?.player === ME && S.calcFeedback.kind === "payday" ? S.calcFeedback : null;
+  const submit = (e) => {
+    e.preventDefault();
+    const answer = (inputs.calcAnswer || "").trim();
+    if (!answer) return toast("계산한 금액을 입력하세요.", true);
+    send("claimPayday", { answer });
+    delete inputs.calcAnswer;
+  };
+  return h("div", { class: "overlay payday-overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("div", { class: "panel payday-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "payday-title" },
+      h("h2", { id: "payday-title" }, "💰 월급 계산"),
+      paydayModal.had ? [
+        h("p", {}, "이번에 받을 돈은 얼마일까요?"),
+        h("p", { class: "muted" }, `손익계산서를 보고 총수입 − 총지출을 계산하세요.${count > 1 ? ` 월급날을 ${count}번 지났으니 × ${count}번 해요.` : ""}`),
+        fb && h("p", { class: "calc-feedback" }, fb.text),
+        h("form", { class: "row payday-form", onsubmit: submit },
+          input("calcAnswer", { inputmode: "numeric", placeholder: "숫자만 (만원 단위)", "aria-label": "받을 돈(만원)", autocomplete: "off" }),
+          h("span", {}, "만원"),
+          h("button", { class: "btn primary", type: "submit" }, "받기")),
+      ] : h("p", {}, "지금은 받을 월급이 없어요. 월급날 칸을 지나거나 도착한 차례에 눌러 주세요."),
+      h("div", { class: "row", style: { justifyContent: "flex-end" } },
+        h("button", { class: "btn", type: "button", onclick: close }, "닫기")),
+    ));
 }
 
 function centerView(myTurn) {

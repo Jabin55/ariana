@@ -642,3 +642,12 @@ dialog li { margin-bottom: 6px; }
 /* 패스트트랙 칸 색: 자유 월급날은 하늘색, 꿈 칸은 노란색 */
 .track-fast .sp-payday { --tile-color: #a9dcf5; }
 .track-fast .sp-dream { --tile-color: #f9df88; }
+
+/* 직접 계산 모드: 월급 계산 창 */
+.payday-modal { max-width: 440px; display: grid; gap: 8px; border: 3px solid #16a34a; }
+/* 오른쪽 손익계산서(총수입·총지출)를 보면서 계산할 수 있게 창은 보드 쪽에 두고 배경은 옅게 */
+.payday-overlay { background: rgba(15, 23, 42, .18); }
+@media (min-width: 891px) { .payday-overlay { place-items: center start; padding-left: clamp(180px, 16vw, 300px); } }
+.payday-modal h2, .payday-modal p { margin: 0; }
+.payday-form { display: flex; gap: 6px; align-items: center; }
+.payday-form .input { flex: 1; min-width: 0; font-size: 1.125rem; }
