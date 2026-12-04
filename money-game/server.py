@@ -11,17 +11,19 @@ import contextlib
 import secrets
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from game import data as D
 from game.engine import GameError, Room
 
 STATIC = Path(__file__).parent / "static"
 ROOM_IDLE_SECONDS = 6 * 3600
+SETUP_IDLE_SECONDS = 15 * 60
 MAX_ROOMS = 500
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # I, O 제외 (1, 0과 헷갈림)
 
@@ -33,7 +35,8 @@ async def _cleanup_loop():
     while True:
         await asyncio.sleep(600)
         now = time.time()
-        for code in [c for c, r in rooms.items() if now - r.touched > ROOM_IDLE_SECONDS]:
+        for code in [c for c, r in rooms.items()
+                     if now - r.touched > (ROOM_IDLE_SECONDS if r.host_id else SETUP_IDLE_SECONDS)]:
             for socks in sockets.pop(code, {}).values():
                 for ws in socks:
                     with contextlib.suppress(Exception):
@@ -70,6 +73,13 @@ def meta():
 
 class NameIn(BaseModel):
     name: str
+    dream: str | None = None
+    hostSetupToken: str | None = Field(default=None, max_length=64)
+
+
+class RoomSetupIn(BaseModel):
+    roomName: str = Field(max_length=40)
+    mode: Literal["full", "escape"]
 
 
 def _new_code() -> str:
@@ -80,31 +90,84 @@ def _new_code() -> str:
     raise HTTPException(503, "방을 만들 수 없어요. 잠시 뒤 다시 해 보세요.")
 
 
-@app.post("/api/rooms")
-def create_room(body: NameIn):
+def _new_room(*, name: str | None = None, mode: str = "full") -> Room:
     if len(rooms) >= MAX_ROOMS:
         raise HTTPException(503, "서버에 방이 너무 많아요. 잠시 뒤 다시 해 보세요.")
-    room = Room(_new_code())
+    return Room(_new_code(), name=name, mode=mode)
+
+
+def _find_room(code: str) -> Room:
+    room = rooms.get(code.upper())
+    if room is None:
+        raise HTTPException(404, "그런 방이 없어요. 방 코드를 확인하세요.")
+    return room
+
+
+def _room_info(room: Room) -> dict:
+    return {"code": room.code, "roomName": room.name, "mode": room.settings["mode"]}
+
+
+def _session_info(room: Room, player: dict) -> dict:
+    return {"code": room.code, "playerId": player["id"], "token": player["token"]}
+
+
+@app.post("/api/rooms/setup")
+async def setup_room(body: RoomSetupIn):
+    name = body.roomName.strip()
+    if not name:
+        raise HTTPException(400, "방 이름을 입력하세요.")
+    room = _new_room(name=name, mode=body.mode)
+    room.setup_token = secrets.token_urlsafe(24)
+    rooms[room.code] = room
+    return {**_room_info(room), "hostSetupToken": room.setup_token}
+
+
+@app.post("/api/rooms")
+async def create_room(body: NameIn):
+    room = _new_room()
     try:
-        p = room.add_player(body.name)
+        p = room.add_player(body.name, dream=body.dream)
     except GameError as e:
         raise HTTPException(400, str(e))
     rooms[room.code] = room
-    return {"code": room.code, "playerId": p["id"], "token": p["token"]}
+    return _session_info(room, p)
+
+
+@app.get("/api/rooms/{code}")
+async def room_info(code: str):
+    room = _find_room(code)
+    if not room.host_id:
+        raise HTTPException(409, "방장이 접속할 때까지 기다려 주세요.")
+    if room.status != "lobby":
+        raise HTTPException(409, "이미 게임이 시작된 방입니다.")
+    return _room_info(room)
 
 
 @app.post("/api/rooms/{code}/join")
 async def join_room(code: str, body: NameIn):
-    room = rooms.get(code.upper())
-    if room is None:
-        raise HTTPException(404, "그런 방이 없어요. 방 코드를 확인하세요.")
+    room = _find_room(code)
+    if body.hostSetupToken is not None:
+        if not room.setup_token or not secrets.compare_digest(room.setup_token.encode(), body.hostSetupToken.encode()):
+            raise HTTPException(403, "방 개설 정보를 확인할 수 없어요.")
+        if room.setup_player_id:
+            try:
+                return _session_info(room, room.get(room.setup_player_id))
+            except GameError as e:
+                raise HTTPException(403, "이 방에서 나간 참가자입니다.") from e
+    elif not room.host_id:
+        raise HTTPException(409, "방장이 접속할 때까지 기다려 주세요.")
+    if room.setup_token and not body.dream:
+        raise HTTPException(400, "내 꿈을 선택하세요.")
     try:
-        p = room.add_player(body.name)
+        p = room.add_player(body.name, dream=body.dream)
     except GameError as e:
         raise HTTPException(400, str(e))
+    if body.hostSetupToken is not None:
+        room.setup_player_id = p["id"]
+    room.touched = time.time()
     room.version += 1
     await broadcast(room)
-    return {"code": room.code, "playerId": p["id"], "token": p["token"]}
+    return _session_info(room, p)
 
 
 async def broadcast(room: Room):

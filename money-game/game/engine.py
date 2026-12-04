@@ -68,13 +68,16 @@ def monthly_cashflow(p) -> int:
 
 
 class Room:
-    def __init__(self, code: str, seed: int | None = None):
+    def __init__(self, code: str, seed: int | None = None, *, name: str | None = None, mode: str = "full"):
         self.code = code
+        self.name = name or f"방 {code}"
         self.rng = random.Random(seed)
         self.players: list[dict] = []
         self.host_id: str | None = None
+        self.setup_token: str | None = None
+        self.setup_player_id: str | None = None
         self.status = "lobby"          # lobby | playing | ended
-        self.settings = {"mode": "full"}  # full: 자유 트랙까지 / escape: 먼저 탈출하면 승리
+        self.settings = {"mode": mode}
         self.log: list[dict] = []
         self.touched = time.time()
         self.version = 0
@@ -113,7 +116,7 @@ class Room:
                 return color
             index += 1
 
-    def add_player(self, name: str) -> dict:
+    def add_player(self, name: str, *, dream: str | None = None) -> dict:
         name = (name or "").strip()[:NAME_MAX]
         if not name:
             raise GameError("이름을 입력하세요.")
@@ -121,13 +124,15 @@ class Room:
             raise GameError("이미 게임이 시작된 방입니다.")
         if any(p["name"] == name for p in self.players):
             raise GameError("같은 이름이 이미 있어요. 다른 이름을 쓰세요.")
+        if dream is not None and dream not in D.DREAMS_BY_ID:
+            raise GameError("목록에 있는 꿈을 선택하세요.")
         p = {
             "id": secrets.token_hex(4),
             "token": secrets.token_urlsafe(18),
             "name": name,
             "color": self._available_color(),
             "connected": False,
-            "dream": None,
+            "dream": dream,
         }
         self.players.append(p)
         if self.host_id is None:
@@ -232,6 +237,8 @@ class Room:
 
     def _a_set_dream(self, p, a, is_host):
         self._need_lobby()
+        if self.setup_token:
+            raise GameError("내 꿈은 접속할 때 정해요.")
         if a.get("dream") not in {d["id"] for d in D.DREAMS}:
             raise GameError("꿈을 다시 고르세요.")
         p["dream"] = a["dream"]
@@ -239,6 +246,8 @@ class Room:
     def _a_set_settings(self, p, a, is_host):
         self._need_lobby()
         self._need_host(is_host)
+        if self.setup_token:
+            raise GameError("게임 방식은 방을 개설할 때 정해요.")
         if a.get("mode") not in ("full", "escape"):
             raise GameError("잘못된 설정이에요.")
         self.settings["mode"] = a["mode"]
@@ -696,6 +705,7 @@ class Room:
     def state(self):
         return {
             "code": self.code,
+            "roomName": self.name,
             "status": self.status,
             "hostId": self.host_id,
             "settings": self.settings,

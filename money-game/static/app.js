@@ -3,9 +3,12 @@
 
 const $app = document.getElementById("app");
 const SESSION_KEY = "salary-escape-session";
+const ROOM_ENTRY_KEY = "salary-escape-room-entry";
+const modeTitle = (mode) => mode === "escape" ? "먼저 탈출하면 승리" : "패스트트랙까지";
 
 let META = null;
 let session = loadSession();     // {code, token, playerId}
+let pendingRoom = loadRoomEntry();
 let S = null;                    // 서버 상태
 let ME = null;                   // 내 player id
 let ws = null;
@@ -67,6 +70,18 @@ function saveSession(s) {
   else localStorage.removeItem(SESSION_KEY);
 }
 
+function loadRoomEntry() {
+  try { return JSON.parse(sessionStorage.getItem(ROOM_ENTRY_KEY)) || null; } catch { return null; }
+}
+
+function saveRoomEntry(room) {
+  pendingRoom = room;
+  try {
+    if (room) sessionStorage.setItem(ROOM_ENTRY_KEY, JSON.stringify(room));
+    else sessionStorage.removeItem(ROOM_ENTRY_KEY);
+  } catch { /* The current tab can still finish entering the room. */ }
+}
+
 function input(id, attrs = {}) {
   return h("input", {
     class: "input", id, value: inputs[id] ?? attrs.value ?? "", ...attrs,
@@ -81,7 +96,11 @@ async function api(path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "서버 오류가 났어요.");
+  if (!res.ok) {
+    const error = new Error(typeof data.detail === "string" ? data.detail : "입력 내용을 확인해 주세요.");
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -124,7 +143,7 @@ function render() {
   const focus = document.activeElement && document.activeElement.id;
   const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const dreamScroll = document.getElementById("dream-picker")?.scrollTop;
-  $app.replaceChildren(!session ? homeView() : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
+  $app.replaceChildren(!session ? (pendingRoom ? roomEntryView() : homeView()) : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
     : S.status === "lobby" ? lobbyView() : gameView());
   const dreamPicker = document.getElementById("dream-picker");
   if (dreamPicker && dreamScroll) dreamPicker.scrollTop = dreamScroll;
@@ -135,46 +154,100 @@ function render() {
 }
 
 // 처음 화면
+async function submitRoomForm(event, action) {
+  event.preventDefault();
+  const buttons = [...event.currentTarget.querySelectorAll("button")];
+  if (buttons.some((button) => button.disabled)) return;
+  buttons.forEach((button) => { button.disabled = true; });
+  try { await action(); } catch (error) { toast(error.message, true); }
+  finally { buttons.forEach((button) => { button.disabled = false; }); }
+}
+
+function openRoomEntry(room) {
+  inputs.entryName = "";
+  inputs.entryDream = null;
+  saveRoomEntry(room);
+  render();
+  document.getElementById("entryName")?.focus();
+}
+
 function homeView() {
   const params = new URLSearchParams(location.search);
   if (params.get("room") && inputs.joinCode == null) inputs.joinCode = params.get("room").toUpperCase();
-  const create = async () => {
-    try {
-      const r = await api("/api/rooms", { name: inputs.createName || "" });
-      saveSession({ code: r.code, token: r.token, playerId: r.playerId });
-      connect(); render();
-    } catch (e) { toast(e.message, true); }
-  };
-  const join = async () => {
-    try {
-      const code = (inputs.joinCode || "").trim().toUpperCase();
-      if (!code) return toast("방 코드를 입력하세요.", true);
-      const r = await api(`/api/rooms/${encodeURIComponent(code)}/join`, { name: inputs.joinName || "" });
-      saveSession({ code: r.code, token: r.token, playerId: r.playerId });
-      connect(); render();
-    } catch (e) { toast(e.message, true); }
-  };
-  const enter = (fn) => (e) => { if (e.key === "Enter") fn(); };
+  const mode = inputs.roomMode || "full";
+  const create = (event) => submitRoomForm(event, async () => {
+    const roomName = (inputs.roomName || "").trim();
+    if (!roomName) throw new Error("방 이름을 입력하세요.");
+    openRoomEntry(await api("/api/rooms/setup", { roomName, mode: inputs.roomMode || "full" }));
+  });
+  const findRoom = (event) => submitRoomForm(event, async () => {
+    const code = (inputs.joinCode || "").trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code)) throw new Error("4글자 방 코드를 입력하세요.");
+    openRoomEntry(await api(`/api/rooms/${encodeURIComponent(code)}`));
+  });
   return h("div", { class: "home" },
     h("header", {},
       h("h1", {}, "월급 ", h("span", {}, "탈출")),
       h("p", { class: "lead" }, "불로소득이 지출을 넘어서는 순간, 쳇바퀴에서 벗어난다! 친구들과 함께하는 현금흐름 보드게임"),
     ),
     h("div", { class: "cards" },
-      h("div", { class: "panel" },
+      h("form", { class: "panel", onsubmit: create },
         h("h2", {}, "방 만들기"),
-        h("p", { class: "muted small" }, "방을 만들면 4글자 방 코드가 생겨요. 친구들에게 알려 주세요."),
-        input("createName", { placeholder: "내 이름 (최대 12자)", maxlength: 12, onkeydown: enter(create) }),
-        h("button", { class: "btn primary big", onclick: create }, "방 만들기"),
+        h("label", { for: "roomName" }, "방 이름"),
+        input("roomName", { placeholder: "예: 친구들과 월급 탈출", maxlength: 40, required: true }),
+        h("fieldset", { class: "mode" }, h("legend", {}, "게임 방식"),
+          [["full", `꿈을 사거나 초기 현금흐름보다 ${won(META.fastGoal)} 이상 늘리면 승리해요.`],
+           ["escape", "불로소득이 총지출을 넘으면 승리해요."]]
+            .map(([value, detail]) => h("label", {},
+              h("input", { type: "radio", name: "room-mode", value, checked: mode === value,
+                onchange: () => { inputs.roomMode = value; } }),
+              h("span", {}, h("b", {}, modeTitle(value)), h("span", { class: "muted small mode-detail" }, detail))))),
+        h("button", { class: "btn primary big", type: "submit" }, "방 개설"),
       ),
-      h("div", { class: "panel" },
+      h("form", { class: "panel", onsubmit: findRoom },
         h("h2", {}, "방 들어가기"),
-        input("joinCode", { class: "input code-input", placeholder: "ABCD", maxlength: 4, autocomplete: "off" }),
-        input("joinName", { placeholder: "내 이름 (최대 12자)", maxlength: 12, onkeydown: enter(join) }),
-        h("button", { class: "btn good big", onclick: join }, "들어가기"),
+        h("label", { for: "joinCode" }, "방 코드"),
+        input("joinCode", { class: "input code-input", placeholder: "ABCD", maxlength: 4, autocomplete: "off", required: true }),
+        h("button", { class: "btn good big", type: "submit" }, "방 찾기"),
       ),
     ),
     h("footer", {}, h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법 보기")),
+  );
+}
+
+function roomEntryView() {
+  const room = pendingRoom;
+  const join = (event) => submitRoomForm(event, async () => {
+    const name = (inputs.entryName || "").trim();
+    if (!name) throw new Error("참가자 이름을 입력하세요.");
+    if (!inputs.entryDream) throw new Error("내 꿈을 선택하세요.");
+    const body = { name, dream: inputs.entryDream };
+    if (room.hostSetupToken) body.hostSetupToken = room.hostSetupToken;
+    let result;
+    try { result = await api(`/api/rooms/${encodeURIComponent(room.code)}/join`, body); }
+    catch (error) {
+      if ([403, 404].includes(error.status)) { saveRoomEntry(null); render(); }
+      throw error;
+    }
+    saveSession({ code: result.code, token: result.token, playerId: result.playerId });
+    saveRoomEntry(null);
+    render(); connect();
+  });
+  return h("div", { class: "lobby" },
+    h("form", { class: "room-entry", onsubmit: join },
+      h("div", { class: "panel" },
+        h("h2", { class: "room-title" }, room.roomName),
+        h("p", { class: "muted small" }, `${modeTitle(room.mode)} · 방 코드 ${room.code}`),
+        h("div", { class: "entry-field" },
+          h("label", { for: "entryName" }, "참가자 이름"),
+          input("entryName", { placeholder: "게임에서 사용할 이름", maxlength: 12, required: true })),
+      ),
+      dreamPicker(inputs.entryDream, (id) => { inputs.entryDream = id; render(); }),
+      h("div", { class: "panel row entry-actions" },
+        h("button", { class: "btn", type: "button", onclick: () => { saveRoomEntry(null); render(); } }, "처음으로"),
+        h("button", { class: "btn primary big", type: "submit" }, "접속"),
+      ),
+    ),
   );
 }
 
@@ -198,8 +271,8 @@ function hostClaim() {
   return h("button", { class: "btn tiny warn", onclick: () => send("claimHost") }, "방장 넘겨받기");
 }
 
-function dreamPicker(player) {
-  const selected = dreamOf(player.dream);
+function dreamPicker(selectedId, selectDream) {
+  const selected = dreamOf(selectedId);
   const previewName = h("strong", {});
   const previewText = h("p", {});
   const preview = h("div", { class: "dream-preview", role: "status", "aria-atomic": "true" }, previewName, previewText);
@@ -223,7 +296,7 @@ function dreamPicker(player) {
         onpointerleave: () => show(dreamOf(document.activeElement?.getAttribute("data-dream-id"))),
         onfocus: () => show(dream),
         onblur: (event) => show(event.currentTarget.matches(":hover") ? dream : selected),
-        onclick: () => { show(dream); send("setDream", { dream: dream.id }); },
+          onclick: () => { show(dream); selectDream(dream.id); },
       }, h("span", {}, dream.name), h("span", { class: "muted small" }, won(dream.cost)))),
     ),
   );
@@ -231,10 +304,10 @@ function dreamPicker(player) {
 
 // 대기실
 function lobbyView() {
-  const m = me();
   const link = `${location.origin}/?room=${S.code}`;
   return h("div", { class: "lobby" },
     h("div", { class: "panel" },
+      h("h2", { class: "room-title" }, S.roomName),
       h("div", { class: "row", style: { justifyContent: "space-between" } },
         h("div", {}, h("div", { class: "muted small" }, "방 코드"), h("div", { class: "room-code" }, S.code)),
         h("div", { class: "row" },
@@ -243,10 +316,10 @@ function lobbyView() {
           leaveButton(),
         ),
       ),
-      h("p", { class: "muted small" }, "친구들은 게임이 시작되기 전에 이 사이트에서 방 코드를 입력해 참가할 수 있어요."),
+      h("p", { class: "muted small" }, `${modeTitle(S.settings.mode)} · 게임 시작 전까지 친구가 들어올 수 있어요.`),
     ),
     h("div", { class: "panel" },
-      h("h3", {}, `참가자 ${S.players.length}명`),
+      h("h3", {}, `접속자 목록 (${S.players.length}명)`),
       h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
         h("span", { class: "dot", style: { background: p.color } }),
         h("b", {}, p.name), p.id === ME && h("span", { class: "muted small" }, "(나)"),
@@ -257,16 +330,9 @@ function lobbyView() {
       ))),
       h("div", { class: "row", style: { marginTop: "8px" } }, hostClaim()),
     ),
-    dreamPicker(m),
-    h("div", { class: "panel mode" },
-      h("h3", {}, "게임 방식", !isHost() && h("span", { class: "muted small" }, " (방장이 정해요)")),
-      [["full", "패스트트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 내 꿈을 사거나 초기 현금흐름보다 ${won(META.fastGoal)} 이상 늘리면 승리`],
-       ["escape", "먼저 탈출하면 승리 (짧은 게임, 20~30분)", "불로소득이 총지출보다 많아진 사람이 바로 승리. 수업 시간에 알맞아요."]]
-        .map(([v, t, d]) => h("label", {},
-          h("input", { type: "radio", name: "mode", checked: S.settings.mode === v, disabled: !isHost(), onchange: () => send("setSettings", { mode: v }) }),
-          h("div", {}, h("b", {}, t), h("div", { class: "muted small" }, d)))),
+    h("div", { class: "panel" },
       isHost()
-        ? h("button", { class: "btn primary big", style: { marginTop: "8px" }, onclick: () => send("start") }, "게임 시작")
+        ? h("button", { class: "btn primary big", onclick: () => send("start") }, "게임 시작")
         : h("p", { class: "muted" }, "방장이 게임을 시작하기를 기다리는 중…"),
     ),
   );
@@ -278,7 +344,7 @@ function gameView() {
   const myTurn = S.turn === ME && S.status === "playing";
   return h("div", {},
     h("div", { class: "topbar" },
-      h("span", { class: "title" }, "월급 탈출"),
+      h("span", { class: "title room-title" }, S.roomName),
       h("span", { class: "badge" }, `방 ${S.code}`),
       h("span", { class: "row" }, h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName)),
       h("span", { class: "conn" + (connected ? "" : " bad") }, connected ? "● 연결됨" : "● 연결 끊김, 다시 연결하는 중"),
@@ -684,6 +750,7 @@ function endOverlay() {
   const params = new URLSearchParams(location.search);
   const want = params.get("room");
   if (session && want && want.toUpperCase() !== session.code) saveSession(null);  // 다른 방 초대 주소로 들어온 경우
+  if (pendingRoom && (session || (want && want.toUpperCase() !== pendingRoom.code))) saveRoomEntry(null);
   render();
   connect();
 })();

@@ -324,6 +324,48 @@ def test_large_room_can_join_deal_jobs_and_complete_a_turn():
     assert room.current["id"] != first and room.phase == "roll"
 
 
+def test_room_setup_keeps_room_details_separate_and_requires_dream_before_join():
+    import server
+
+    with TestClient(server.app) as client:
+        result = client.post("/api/rooms/setup", json={"roomName": "  경제 수업  ", "mode": "escape"})
+        assert result.status_code == 200
+        setup = result.json()
+        code = setup["code"]
+        url = f"/api/rooms/{code}"
+        room = server.rooms[code]
+        assert not room.players and room.host_id is None
+        assert client.get(url).status_code == 409
+        assert client.post(url + "/join", json={"name": "참가자", "dream": "ocean"}).status_code == 409
+        assert client.post(url + "/join", json={"name": "참가자", "dream": "ocean", "hostSetupToken": "다른 방"}).status_code == 403
+
+        host_body = {"name": "선생님", "hostSetupToken": setup["hostSetupToken"]}
+        assert client.post(url + "/join", json=host_body).status_code == 400
+        assert not room.players
+        host_body["dream"] = "children_hospital"
+        client_host = client.post(url + "/join", json=host_body)
+        assert client_host.status_code == 200
+        host = client_host.json()
+        assert client.post(url + "/join", json=host_body).json() == host
+        assert client.get(url).json() == {"code": code, "roomName": "경제 수업", "mode": "escape"}
+
+        assert client.post(url + "/join", json={"name": "학생"}).status_code == 400
+        guest = client.post(url + "/join", json={"name": "학생", "dream": "children_hospital"})
+        assert guest.status_code == 200
+        state = room.state()
+        assert state["roomName"] == "경제 수업" and state["status"] == "lobby"
+        assert [(p["name"], p["dream"]) for p in state["players"]] == [
+            ("선생님", "children_hospital"), ("학생", "children_hospital"),
+        ]
+        assert setup["hostSetupToken"] not in str(state)
+        with pytest.raises(GameError):
+            room.act(host["playerId"], {"type": "setSettings", "mode": "full"})
+        with pytest.raises(GameError):
+            room.act(guest.json()["playerId"], {"type": "start"})
+        room.act(host["playerId"], {"type": "start"})
+        assert room.status == "playing" and room.settings["mode"] == "escape"
+
+
 def test_server_multiplayer_flow():
     import server
     client = TestClient(server.app)
