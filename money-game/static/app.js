@@ -16,6 +16,9 @@ let wsTries = 0;
 let connected = false;
 let lastDiceKey = "";
 let endHidden = false;             // 끝난 뒤 보드를 보려고 순위 창을 닫았는지
+const JOB_FLIP_MS = 1450;
+let jobFlipUntil = 0;
+let jobFlipTimer;
 const inputs = {};               // 다시 그려도 입력값이 남도록
 
 // ── 공통 도구 ──────────────────────────────────────────
@@ -120,7 +123,16 @@ function connect() {
     if (m.type === "state") {
       if (S?.code === m.state.code && ME === m.you && S.version > m.state.version) return;
       if (!S || S.status !== m.state.status) endHidden = false;
+      if (m.state.status === "drawing" && (S?.status !== "drawing" || S?.code !== m.state.code)) {
+        clearTimeout(jobFlipTimer);
+        jobFlipUntil = performance.now() + JOB_FLIP_MS;
+        jobFlipTimer = setTimeout(render, JOB_FLIP_MS);
+      }
+      const revealJob = m.state.status === "drawing" &&
+        !S?.players.find((p) => p.id === m.you)?.jobName &&
+        m.state.players.find((p) => p.id === m.you)?.jobName;
       S = m.state; ME = m.you; render();
+      if (revealJob) document.getElementById("confirm-job")?.focus();
     }
     else if (m.type === "error") toast(m.message, true);
     else if (m.type === "gone") {
@@ -144,7 +156,7 @@ function render() {
   const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const dreamScroll = document.getElementById("dream-picker")?.scrollTop;
   $app.replaceChildren(!session ? (pendingRoom ? roomEntryView() : homeView()) : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
-    : S.status === "lobby" ? lobbyView() : gameView());
+    : S.status === "lobby" ? lobbyView() : S.status === "drawing" ? jobDrawView() : gameView());
   const dreamPicker = document.getElementById("dream-picker");
   if (dreamPicker && dreamScroll) dreamPicker.scrollTop = dreamScroll;
   if (focus) {
@@ -337,6 +349,61 @@ function lobbyView() {
       isHost()
         ? h("button", { class: "btn primary big", onclick: () => send("start") }, "게임 시작")
         : h("p", { class: "muted" }, "방장이 게임을 시작하기를 기다리는 중…"),
+    ),
+  );
+}
+
+function jobDrawView() {
+  const player = me();
+  const flipRemaining = jobFlipUntil - performance.now();
+  const flipping = !player.jobName && flipRemaining > 0;
+  const pickedSlots = new Set(S.players.filter((p) => p.jobGroup === player.jobGroup).map((p) => p.jobSlot));
+  const ready = S.players.filter((p) => p.jobReady).length;
+  return h("main", { class: "lobby job-draw" },
+    h("div", { class: "panel job-panel" },
+      h("h2", { class: "room-title" }, S.roomName),
+      h("h3", {}, "직업 카드 뽑기"),
+      player.jobName
+        ? h("div", { id: "job-result", class: "job-result", "aria-live": "polite" },
+          h("span", { class: "small" }, "내 직업"),
+          h("strong", {}, player.jobName),
+          player.jobReady
+            ? h("p", { class: "muted" }, "다른 참가자가 직업을 확인하기를 기다리고 있어요.")
+            : h("button", { id: "confirm-job", class: "btn primary big", onclick: () => send("confirmJob") }, "직업 확인"),
+        )
+        : [
+          h("p", { class: "muted", role: "status" }, flipping
+            ? "게임에 나오는 직업을 확인하세요."
+            : "카드를 뒤집어 섞었어요. 뒷면을 보고 한 장을 골라 주세요."),
+          h("div", {
+            class: "job-deck", role: "group", "aria-label": "직업 카드",
+            style: { "--job-flip-offset": `${flipRemaining - JOB_FLIP_MS}ms` },
+          }, META.jobNames.map((name, slot) => {
+            const taken = pickedSlots.has(slot);
+            return h("button", {
+              id: `job-slot-${slot}`, class: "job-card", disabled: flipping || taken,
+              "aria-label": flipping ? name : `직업 카드 ${slot + 1}${taken ? " (배정됨)" : ""}`,
+              onclick: () => send("pickJob", { slot }),
+            }, h("span", { class: `job-card-inner${flipping ? " flipping" : ""}`, "aria-hidden": "true" },
+              flipping && h("span", { class: "job-face job-front" }, name),
+              h("span", { class: "job-face job-back" }, taken && !flipping ? "배정됨" : slot + 1),
+            ));
+          })),
+        ],
+    ),
+    h("div", { class: "panel" },
+      h("h3", {}, `직업 확인 (${ready}/${S.players.length}명)`),
+      h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
+        h("span", { class: "dot", style: { background: p.color } }),
+        h("b", {}, p.name),
+        p.isNpc && h("span", { class: "badge" }, "NPC"),
+        !p.connected && h("span", { class: "badge off" }, "연결 안 됨"),
+        h("span", { class: "muted small job-participant-status" }, p.jobReady ? p.jobName : p.jobName ? "직업 확인 중" : "카드 고르는 중"),
+      ))),
+      h("div", { class: "row job-draw-actions" },
+        hostClaim(),
+        isHost() && h("button", { class: "btn", onclick: () => send("backToLobby") }, "대기실로 돌아가기"),
+      ),
     ),
   );
 }
@@ -559,8 +626,23 @@ function centerView(myTurn) {
     return out;
   }
   const A = [];
+  if (S.payday) {
+    A.push(h("div", { class: "payday-box" },
+      h("div", {},
+        h("b", {}, `받을 월급 ${won(S.payday.amount)}`),
+        S.payday.count > 1 && h("span", { class: "small" }, ` · 월급날 ${S.payday.count}번`),
+        h("div", { class: "muted small" }, "차례를 끝내기 전에 받아야 해요."),
+      ),
+      h("button", { class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
+    ));
+  }
   const end = (label = "차례 끝내기") => h("button", { class: "btn primary big", onclick: () => send("endTurn") }, label);
   switch (S.phase) {
+    case "paydayLanding":
+      if (META.ratBoard[m.pos] === "market") {
+        A.push(h("button", { class: "btn primary", onclick: () => send("resolveLanding") }, "시장 카드 보기"));
+      } else A.push(end());
+      break;
     case "roll":
       if (m.track === "fast") A.push(h("button", { class: "btn primary big", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)"));
       else if (m.charityTurns > 0) {

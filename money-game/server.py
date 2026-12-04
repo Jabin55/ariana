@@ -76,10 +76,11 @@ def index():
 
 @app.get("/api/meta")
 def meta():
-    """화면에서 쓰는 고정 데이터 (보드, 꿈, 종목 이름)."""
+    """화면에서 쓰는 고정 데이터 (보드, 꿈, 직업과 종목 이름)."""
     return {
         "ratBoard": D.RAT_BOARD, "spaceNames": D.SPACE_NAMES, "fastBoard": D.FAST_BOARD,
         "dreams": D.DREAMS, "stocks": D.STOCKS, "loanNames": D.LOAN_NAMES, "kindNames": D.KIND_NAMES,
+        "jobNames": [job["name"] for job in D.JOBS],
         "bankUnit": D.BANK_UNIT, "bankRate": D.BANK_RATE, "fastGoal": D.FAST_GOAL,
         "fastMultiplier": D.FAST_MULTIPLIER,
     }

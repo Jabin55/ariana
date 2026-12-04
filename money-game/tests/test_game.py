@@ -18,7 +18,14 @@ def make_room(n=3, mode="full", seed=1):
     players = [room.add_player(f"p{i}") for i in range(n)]
     room.act(players[0]["id"], {"type": "setSettings", "mode": mode})
     room.act(players[0]["id"], {"type": "start"})
+    for player in players:
+        draw_job(room, player["id"])
     return room
+
+
+def draw_job(room, pid):
+    room.act(pid, {"type": "pickJob", "slot": room.available_job_cards(pid)[0]})
+    room.act(pid, {"type": "confirmJob"})
 
 
 def play_turn(room, rng):
@@ -29,7 +36,9 @@ def play_turn(room, rng):
         p = room.current
         pid = p["id"]
         ph = room.phase
-        if ph == "roll":
+        if room.payday:
+            room.act(pid, {"type": "claimPayday"})
+        elif ph == "roll":
             room.act(pid, {"type": "roll", "dice": 2 if p["charityTurns"] > 0 and rng.random() < .5 else 1})
         elif ph == "chooseDeal":
             room.act(pid, {"type": "chooseDeal", "size": rng.choice(["small", "small", "big"])})
@@ -101,6 +110,131 @@ def test_start_values():
         assert p["cash"] == job["savings"] + monthly_cashflow(p)
         assert passive_income(p) == 0
         assert p["dream"]
+
+
+def test_job_draw_reveals_only_picked_cards_and_waits_for_everyone():
+    room = Room("DRAW", seed=5)
+    host = room.add_player("방장")
+    guest = room.add_player("친구")
+    room.act(host["id"], {"type": "start"})
+    state = room.state()
+    assert state["status"] == "drawing" and state["turn"] is None
+    assert all(p["jobName"] is None and "salary" not in p for p in state["players"])
+    assert "job_decks" not in state
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "roll"})
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "confirmJob"})
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "pickJob", "slot": False})
+
+    slot = 2
+    room.act(host["id"], {"type": "pickJob", "slot": slot})
+    shown = room.public_player(host)
+    assert shown["jobSlot"] == slot and shown["jobName"] == room.job_decks[0][slot]["name"]
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "pickJob", "slot": 0})
+    with pytest.raises(GameError):
+        room.act(guest["id"], {"type": "pickJob", "slot": slot})
+    room.act(host["id"], {"type": "confirmJob"})
+    assert room.status == "drawing" and room.public_player(host)["jobReady"]
+    draw_job(room, guest["id"])
+    assert room.status == "playing" and room.phase == "roll"
+    assert host["jobName"] == shown["jobName"] and guest["jobName"] != host["jobName"]
+
+
+def test_job_draw_can_restart_when_a_player_disconnects():
+    room = Room("WAIT", seed=2)
+    host = room.add_player("방장")
+    guest = room.add_player("친구")
+    room.act(host["id"], {"type": "start"})
+    draw_job(room, host["id"])
+    room.act(host["id"], {"type": "backToLobby"})
+    room.act(host["id"], {"type": "kick", "player": guest["id"]})
+    room.act(host["id"], {"type": "start"})
+    assert room.public_player(host)["jobName"] is None
+    draw_job(room, host["id"])
+    assert room.status == "playing"
+
+
+def test_payday_claim_only_during_own_turn_and_expires_when_skipped():
+    room = make_room(n=2)
+    player, other = room.players
+    cash = player["cash"]
+    player["pos"] = 5
+    room.rng.randint = lambda a, b: 1
+    room.act(player["id"], {"type": "roll"})
+    assert room.phase == "end" and room.payday == {"count": 1, "amount": monthly_cashflow(player)}
+    assert player["cash"] == cash
+    with pytest.raises(GameError):
+        room.act(other["id"], {"type": "claimPayday"})
+    room.act(player["id"], {"type": "claimPayday"})
+    assert player["cash"] == cash + monthly_cashflow(player)
+    with pytest.raises(GameError):
+        room.act(player["id"], {"type": "claimPayday"})
+
+    room.act(player["id"], {"type": "endTurn"})
+    cash = other["cash"]
+    other["pos"] = 5
+    room.act(other["id"], {"type": "roll"})
+    room.act(other["id"], {"type": "endTurn"})
+    assert room.payday is None and other["cash"] == cash
+    with pytest.raises(GameError):
+        room.act(player["id"], {"type": "claimPayday"})
+
+
+def test_multiple_paydays_can_fund_landing_expenses_before_automatic_borrowing():
+    room = make_room(n=1)
+    player = room.current
+    player.update(pos=1, charityTurns=1, cash=0)
+    room.rng.randint = lambda a, b: 6
+    amount = 2 * monthly_cashflow(player)
+    room.decks["spend"].pile = [{"name": "지출", "cost": amount}]
+    room.act(player["id"], {"type": "roll", "dice": 2})
+    assert room.payday == {"count": 2, "amount": amount}
+    assert room.phase == "paydayLanding" and player["cash"] == player["bankLoan"] == 0
+    room.act(player["id"], {"type": "claimPayday"})
+    assert room.phase == "end" and room.card["paid"] == amount
+    assert player["cash"] == player["bankLoan"] == 0
+
+
+def test_ending_turn_without_collecting_still_applies_the_landing_expense():
+    room = make_room(n=1)
+    player = room.current
+    cash = player["cash"]
+    player["pos"] = len(D.RAT_BOARD) - 1
+    room.rng.randint = lambda a, b: 3
+    room.decks["spend"].pile = [{"name": "지출", "cost": 10}]
+    room.act(player["id"], {"type": "roll"})
+    assert room.phase == "paydayLanding" and room.payday
+    room.act(player["id"], {"type": "endTurn"})
+    assert player["cash"] == cash - 10 and room.payday is None
+
+
+def test_market_can_be_opened_without_forfeiting_payday():
+    room = make_room(n=1)
+    player = room.current
+    player["pos"] = 5
+    room.rng.randint = lambda a, b: 3
+    room.decks["market"].pile = [{"type": "offer", "text": "매수 제안"}]
+    room.act(player["id"], {"type": "roll"})
+    with pytest.raises(GameError):
+        room.act(player["id"], {"type": "endTurn"})
+    room.act(player["id"], {"type": "resolveLanding"})
+    assert room.phase == "market" and room.payday
+    with pytest.raises(GameError):
+        room.act(player["id"], {"type": "resolveLanding"})
+    room.act(player["id"], {"type": "claimPayday"})
+    assert room.phase == "market" and room.payday is None
+
+
+def test_negative_cashflow_is_paid_on_payday():
+    room = make_room(n=1)
+    player = room.current
+    player.update(pos=5, cash=100, living=player["living"] + monthly_cashflow(player) + 50)
+    room.rng.randint = lambda a, b: 1
+    room.act(player["id"], {"type": "roll"})
+    assert player["cash"] == 50 and room.payday is None
 
 
 def test_only_current_player_can_roll():
@@ -311,6 +445,8 @@ def test_large_room_can_join_deal_jobs_and_complete_a_turn():
     assert len({p["color"] for p in joined}) == n
 
     room.act(host["id"], {"type": "start"})
+    for player in joined:
+        draw_job(room, player["id"])
     assert room.status == "playing"
     assert len(room.state()["players"]) == n
     job_ids = {job["id"] for job in D.JOBS}
@@ -351,6 +487,8 @@ def test_npc_uses_game_actions_in_both_modes(mode):
     host = room.add_player("방장")
     room.act(host["id"], {"type": "addNpc"})
     room.act(host["id"], {"type": "start"})
+    draw_job(room, host["id"])
+    room.act(*next_move(room))
     automated_turns = 0
     for _ in range(3000):
         if room.status != "playing":
@@ -387,6 +525,14 @@ def test_server_advances_npc_turn_without_commands_from_the_host(monkeypatch):
             npc = next(p for p in lobby["players"] if p["isNpc"])
             assert len(lobby["players"]) == 2 and "token" not in npc
             ws.send_json({"type": "start"})
+            drawing = ws.receive_json()["state"]
+            assert drawing["status"] == "drawing"
+            npc_prepared = ws.receive_json()["state"]
+            assert next(p for p in npc_prepared["players"] if p["isNpc"])["jobReady"]
+            ws.send_json({"type": "pickJob", "slot": 1})
+            drawn = ws.receive_json()["state"]
+            assert next(p for p in drawn["players"] if p["id"] == host["playerId"])["jobName"]
+            ws.send_json({"type": "confirmJob"})
             playing = ws.receive_json()["state"]
             assert playing["status"] == "playing" and playing["turn"] == npc["id"]
             rolled = ws.receive_json()["state"]
@@ -438,7 +584,7 @@ def test_room_setup_keeps_room_details_separate_and_requires_dream_before_join()
         with pytest.raises(GameError):
             room.act(guest.json()["playerId"], {"type": "start"})
         room.act(host["playerId"], {"type": "start"})
-        assert room.status == "playing" and room.settings["mode"] == "escape"
+        assert room.status == "drawing" and room.settings["mode"] == "escape"
 
 
 def test_server_multiplayer_flow():
@@ -462,9 +608,17 @@ def test_server_multiplayer_flow():
         assert guest.receive_json()["type"] == "error"
         host.send_json({"type": "start"})
         s = latest(host)["state"]
-        assert s["status"] == "playing"
+        assert s["status"] == "drawing"
         g = latest(guest)
-        assert g["you"] == r2["playerId"] and g["state"]["status"] == "playing"
+        assert g["you"] == r2["playerId"] and g["state"]["status"] == "drawing"
+        for ws, other, slot in ((host, guest, 0), (guest, host, 1)):
+            ws.send_json({"type": "pickJob", "slot": slot})
+            assert latest(ws)["state"]["status"] == "drawing"
+            assert latest(other)["state"]["status"] == "drawing"
+            ws.send_json({"type": "confirmJob"})
+            s = latest(ws)["state"]
+            latest(other)
+        assert s["status"] == "playing"
         assert all("token" not in p for p in s["players"])
     with client.websocket_connect(f"/ws/{code}?token=wrong") as bad:
         assert bad.receive_json()["type"] == "gone"

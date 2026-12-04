@@ -76,7 +76,7 @@ class Room:
         self.host_id: str | None = None
         self.setup_token: str | None = None
         self.setup_player_id: str | None = None
-        self.status = "lobby"          # lobby | playing | ended
+        self.status = "lobby"          # lobby | drawing | playing | ended
         self.settings = {"mode": mode}
         self.log: list[dict] = []
         self.touched = time.time()
@@ -90,6 +90,11 @@ class Room:
         self.card = None
         self.dice: list[int] = []
         self.roll_id = 0
+        self.payday = None
+        self.job_decks: list[list[dict]] = []
+        self.job_groups: dict[str, int] = {}
+        self.job_picks: dict[str, int] = {}
+        self.job_ready: set[str] = set()
         self.winner_id = None
         self.end_reason = None
         self.fast_owned: dict[int, str] = {}
@@ -159,15 +164,46 @@ class Room:
         del self.log[:-LOG_MAX]
 
     # ── 시작 ──────────────────────────────────────────
-    def start(self):
-        if len(self.players) < 1:
-            raise GameError("플레이어가 없어요.")
+    def _a_start(self, p, a, is_host):
+        self._need_lobby()
+        self._need_host(is_host)
         self._reset_game_state()
-        jobs = []
-        for dealt in range(0, len(self.players), len(D.JOBS)):
-            remaining = len(self.players) - dealt
-            jobs.extend(self.rng.sample(D.JOBS, min(remaining, len(D.JOBS))))
-        for p, job in zip(self.players, jobs):
+        for index, player in enumerate(self.players):
+            group, slot = divmod(index, len(D.JOBS))
+            if slot == 0:
+                self.job_decks.append(self.rng.sample(D.JOBS, len(D.JOBS)))
+            self.job_groups[player["id"]] = group
+        self.status = "drawing"
+        self._log("직업 카드를 섞었어요. 뒷면을 보고 한 장씩 골라 주세요.")
+
+    def available_job_cards(self, pid):
+        group = self.job_groups[pid]
+        taken = {slot for player, slot in self.job_picks.items() if self.job_groups[player] == group}
+        return [slot for slot in range(len(D.JOBS)) if slot not in taken]
+
+    def _a_pick_job(self, p, a, is_host):
+        pid = p["id"]
+        if self.status != "drawing" or pid in self.job_picks:
+            raise GameError("지금은 직업 카드를 뽑을 수 없어요.")
+        slot = a.get("slot")
+        if type(slot) is not int or slot not in self.available_job_cards(pid):
+            raise GameError("남아 있는 직업 카드를 골라 주세요.")
+        self.job_picks[pid] = slot
+        if p["isNpc"]:
+            self._a_confirm_job(p, a, is_host)
+
+    def _drawn_job(self, pid):
+        return self.job_decks[self.job_groups[pid]][self.job_picks[pid]]
+
+    def _a_confirm_job(self, p, a, is_host):
+        pid = p["id"]
+        if self.status != "drawing" or pid not in self.job_picks or pid in self.job_ready:
+            raise GameError("뽑은 직업 카드를 먼저 확인해 주세요.")
+        self.job_ready.add(pid)
+        if len(self.job_ready) < len(self.players):
+            return
+        for p in self.players:
+            job = self._drawn_job(p["id"])
             p.update({
                 "jobId": job["id"], "jobName": job["name"],
                 "salary": job["salary"], "tax": job["tax"], "living": job["living"],
@@ -212,7 +248,9 @@ class Room:
         handler = {
             "setDream": self._a_set_dream, "setSettings": self._a_set_settings,
             "start": self._a_start, "kick": self._a_kick, "addNpc": self._a_add_npc,
+            "pickJob": self._a_pick_job, "confirmJob": self._a_confirm_job,
             "roll": self._a_roll, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
+            "claimPayday": self._a_claim_payday, "resolveLanding": self._a_resolve_landing,
             "pass": self._a_pass, "sellStock": self._a_sell_stock, "sellAsset": self._a_sell_asset,
             "donate": self._a_donate, "skipCharity": self._a_skip_charity, "endTurn": self._a_end_turn,
             "borrow": self._a_borrow, "repay": self._a_repay,
@@ -252,11 +290,6 @@ class Room:
         if a.get("mode") not in ("full", "escape"):
             raise GameError("잘못된 설정이에요.")
         self.settings["mode"] = a["mode"]
-
-    def _a_start(self, p, a, is_host):
-        self._need_lobby()
-        self._need_host(is_host)
-        self.start()
 
     def _a_add_npc(self, p, a, is_host):
         self._need_lobby()
@@ -312,18 +345,41 @@ class Room:
 
     def _move_rat(self, p, steps: int):
         size = len(D.RAT_BOARD)
-        for i in range(1, steps + 1):
-            idx = (p["pos"] + i) % size
-            if D.RAT_BOARD[idx] == "payday":
-                cf = monthly_cashflow(p)
-                p["cash"] += cf
-                self._log(f"{p['name']} 님 월급날! 현금흐름 {won(cf)}을 받았어요.", "pay")
-                if p["cash"] < 0:
-                    self._borrow(p, -p["cash"], auto=True)
+        count = sum(D.RAT_BOARD[(p["pos"] + i) % size] == "payday" for i in range(1, steps + 1))
+        if count:
+            cashflow = monthly_cashflow(p)
+            if cashflow < 0:
+                for _ in range(count):
+                    due = -monthly_cashflow(p)
+                    self._pay(p, due, "월급날 현금흐름 적자")
+                    self._log(f"{p['name']} 님 월급날 정산으로 {won(due)}을 냈어요.", "bad")
+            else:
+                self.payday = {"count": count, "amount": count * cashflow}
         p["pos"] = (p["pos"] + steps) % size
         space = D.RAT_BOARD[p["pos"]]
         self._log(f"{p['name']} 님이 {steps}칸 움직여 '{D.SPACE_NAMES[space]}' 칸에 도착했어요.")
         self.card = None
+        if self.payday and self.payday["amount"] > 0 and space in ("market", "spend", "jobloss"):
+            self.phase = "paydayLanding"
+        else:
+            self._land_rat(p, space)
+
+    def _a_claim_payday(self, p, a, is_host):
+        self._need_turn(p)
+        if not self.payday or p["track"] != "rat":
+            raise GameError("이번 차례에 받을 월급이 없어요.")
+        amount = self.payday["amount"]
+        self.payday = None
+        p["cash"] += amount
+        self._log(f"{p['name']} 님이 월급 {won(amount)}을 받았어요.", "pay")
+        if self.phase == "paydayLanding":
+            self._land_rat(p, D.RAT_BOARD[p["pos"]])
+
+    def _a_resolve_landing(self, p, a, is_host):
+        self._need_turn(p, "paydayLanding")
+        self._land_rat(p, D.RAT_BOARD[p["pos"]])
+
+    def _land_rat(self, p, space):
         if space == "payday":
             self.phase = "end"
         elif space == "deal":
@@ -565,6 +621,7 @@ class Room:
                 self._log(f"🎉 {p['name']} 님이 쥐경주를 탈출했어요! "
                           f"패스트트랙 시작 현금은 {won(start_cf)}입니다.", "win")
                 if self.current is p and self.phase not in ("roll",):
+                    self.payday = None
                     self.card = None
                     self.phase = "end"
 
@@ -641,17 +698,27 @@ class Room:
 
     # 차례 넘기기
     def _a_end_turn(self, p, a, is_host):
-        self._need_turn(p, "end", "dealDone", "market", "fastAction")
+        self._need_turn(p, "end", "dealDone", "market", "fastAction", "paydayLanding")
+        if self.phase == "paydayLanding":
+            space = D.RAT_BOARD[p["pos"]]
+            if space == "market":
+                raise GameError("시장 카드를 먼저 확인해 주세요.")
+            self._land_rat(p, space)
         self._next_turn()
 
     def _a_force_skip(self, p, a, is_host):
         self._need_host(is_host)
         if self.status != "playing":
             raise GameError("게임 중이 아니에요.")
+        if self.phase == "paydayLanding":
+            self._land_rat(self.current, D.RAT_BOARD[self.current["pos"]])
         self._log(f"방장이 {self.current['name']} 님 차례를 넘겼어요.")
         self._next_turn()
 
     def _next_turn(self):
+        if self.payday:
+            self._log(f"{self.current['name']} 님이 월급 {won(self.payday['amount'])}을 수령하지 않고 차례를 마쳤어요.")
+            self.payday = None
         self.card = None
         self.dice = []
         n = len(self.players)
@@ -672,6 +739,7 @@ class Room:
         self.winner_id = winner["id"] if winner else None
         self.end_reason = reason
         self.phase = None
+        self.payday = None
 
     def _a_end_game(self, p, a, is_host):
         self._need_host(is_host)
@@ -682,8 +750,8 @@ class Room:
 
     def _a_back_to_lobby(self, p, a, is_host):
         self._need_host(is_host)
-        if self.status != "ended":
-            raise GameError("게임이 끝난 뒤에 할 수 있어요.")
+        if self.status not in ("drawing", "ended"):
+            raise GameError("직업을 뽑는 중이거나 게임이 끝났을 때 돌아갈 수 있어요.")
         self.status = "lobby"
         self._reset_game_state()
         self._log("대기실로 돌아왔어요. 방장이 다시 시작할 수 있어요.", "big")
@@ -701,7 +769,14 @@ class Room:
     # ── 화면에 보낼 상태 ──────────────────────────────
     def public_player(self, p):
         out = {k: v for k, v in p.items() if k != "token"}
-        if self.status != "lobby" and "salary" in p:
+        if self.status == "drawing":
+            pid = p["id"]
+            job = self._drawn_job(pid) if pid in self.job_picks else None
+            return {k: out[k] for k in ("id", "name", "color", "connected", "isNpc", "dream")} | {
+                "jobGroup": self.job_groups[pid], "jobSlot": self.job_picks.get(pid),
+                "jobName": job["name"] if job else None, "jobReady": pid in self.job_ready,
+            }
+        if self.status in ("playing", "ended") and "salary" in p:
             out["calc"] = {
                 "passive": passive_income(p),
                 "income": total_income(p),
@@ -724,6 +799,7 @@ class Room:
             "card": self.card,
             "dice": self.dice,
             "rollId": self.roll_id,
+            "payday": self.payday,
             "log": self.log[-40:],
             "winnerId": self.winner_id,
             "endReason": self.end_reason,

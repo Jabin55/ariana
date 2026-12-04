@@ -21,10 +21,12 @@ def _sale(room: Room, player: dict) -> dict | None:
 
 
 def next_move(room: Room) -> tuple[str, dict] | None:
-    if room.status != "playing":
-        return None
     player = next((p for p in room.players if p["isNpc"]), None)
     if player is None:
+        return None
+    if room.status == "drawing" and player["id"] not in room.job_picks:
+        return player["id"], {"type": "pickJob", "slot": room.available_job_cards(player["id"])[0]}
+    if room.status != "playing":
         return None
     action = _sale(room, player)
     if action is None and room.current is player:
@@ -33,6 +35,8 @@ def next_move(room: Room) -> tuple[str, dict] | None:
 
 
 def _turn_move(room: Room, player: dict) -> dict | None:
+    if room.payday:
+        return {"type": "claimPayday"}
     card = room.card
     cash = player["cash"]
     match room.phase:
