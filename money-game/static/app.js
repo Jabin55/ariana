@@ -316,9 +316,9 @@ const isHost = () => S.hostId === ME;
 const pname = (id) => (S.players.find((p) => p.id === id) || {}).name || "?";
 const dreamOf = (id) => META.dreams.find((d) => d.id === id);
 
-function leaveButton() {
+function leaveButton(className = "btn tiny") {
   return h("button", {
-    class: "btn tiny", onclick: () => {
+    class: className, onclick: () => {
       if (!confirm("이 방에서 나갈까요? 같은 브라우저로 다시 들어오려면 방 코드로 새로 참가해야 해요.")) return;
       saveSession(null); S = null; if (ws) { ws.onclose = null; ws.close(); } render();
     },
@@ -367,18 +367,20 @@ function dreamPicker(selectedId, selectDream) {
 function lobbyView() {
   const link = `${location.origin}/?room=${S.code}`;
   const canAddNpc = isHost() && S.players.length === 1;
-  return h("div", { class: "lobby" },
-    h("div", { class: "panel" },
+  return h("div", { class: "lobby room-lobby" },
+    h("header", { class: "panel lobby-header" },
       h("h2", { class: "room-title" }, S.roomName),
-      h("div", { class: "row", style: { justifyContent: "space-between" } },
-        h("div", {}, h("div", { class: "muted small" }, "방 코드"), h("div", { class: "room-code" }, S.code)),
-        h("div", { class: "row" },
-          h("button", { class: "btn", onclick: () => navigator.clipboard.writeText(link).then(() => toast("초대 주소를 복사했어요.")) }, "초대 주소 복사"),
-          h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
-          leaveButton(),
-        ),
-      ),
-      h("p", { class: "muted small" }, `${modeTitle(S.settings.mode)} · 게임 시작 전까지 친구가 들어올 수 있어요.`),
+      h("div", { class: "lobby-detail" },
+        h("span", { class: "muted small" }, "게임 방식"),
+        h("strong", {}, modeTitle(S.settings.mode))),
+      h("div", { class: "lobby-detail" },
+        h("span", { class: "muted small" }, "초대 코드"),
+        h("strong", { class: "room-code" }, S.code)),
+      h("div", { class: "lobby-actions" },
+        h("button", { class: "btn", onclick: () => navigator.clipboard.writeText(link).then(() => toast("초대 주소를 복사했어요.")) }, "초대 주소 복사"),
+        h("button", { class: "btn", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
+        leaveButton("btn")),
+      h("p", { class: "muted small lobby-note" }, "게임 시작 전까지 친구가 들어올 수 있어요."),
     ),
     h("div", { class: "panel" },
       h("h3", {}, `접속자 목록 (${S.players.length}명)`),
