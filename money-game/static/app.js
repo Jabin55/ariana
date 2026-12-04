@@ -562,15 +562,11 @@ function boardView(m) {
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("h2", { id: "track-heading" }, heading),
-      h("span", {}, "시계 방향으로 이동"),
+      h("span", { class: "track-location" },
+        "내 위치 ", h("strong", {}, tiles[m.pos].label), ` · ${m.pos + 1} / ${spaces.length}칸`),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
-      h("div", { class: "track-hub" },
-        h("span", {}, "내 위치"),
-        h("strong", {}, tiles[m.pos].label),
-        h("span", {}, `${m.pos + 1} / ${spaces.length}칸`),
-        !fast && boardDecks(),
-      ),
+      !fast && h("div", { class: "track-hub" }, boardDecks()),
       h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
         tiles.map(({ type, label, sub }, i) => {
           const angle = 2 * Math.PI * i / spaces.length;
