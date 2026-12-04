@@ -11,7 +11,6 @@ let ME = null;                   // 내 player id
 let ws = null;
 let wsTries = 0;
 let connected = false;
-let viewTrack = null;            // 보고 있는 보드: rat | fast (null 이면 내 트랙)
 let lastDiceKey = "";
 let endHidden = false;             // 끝난 뒤 보드를 보려고 순위 창을 닫았는지
 const inputs = {};               // 다시 그려도 입력값이 남도록
@@ -225,14 +224,14 @@ function lobbyView() {
     ),
     h("div", { class: "panel" },
       h("h3", {}, "내 꿈 고르기"),
-      h("p", { class: "muted small" }, "자유 트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
+      h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
       h("div", { class: "dreams" }, META.dreams.map((d) => h("button", {
         class: "btn" + (m.dream === d.id ? " on" : ""), onclick: () => send("setDream", { dream: d.id }),
       }, h("div", {}, d.name), h("div", { class: "muted small" }, won(d.cost))))),
     ),
     h("div", { class: "panel mode" },
       h("h3", {}, "게임 방식", !isHost() && h("span", { class: "muted small" }, " (방장이 정해요)")),
-      [["full", "자유 트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 자유 트랙에서 꿈을 이루거나 자유 현금흐름을 ${won(META.fastGoal)} 늘리면 승리`],
+      [["full", "패스트트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 패스트트랙에서 꿈을 이루거나 자유 현금흐름을 ${won(META.fastGoal)} 늘리면 승리`],
        ["escape", "먼저 탈출하면 승리 (짧은 게임, 20~30분)", "불로소득이 총지출보다 많아진 사람이 바로 승리. 수업 시간에 알맞아요."]]
         .map(([v, t, d]) => h("label", {},
           h("input", { type: "radio", name: "mode", checked: S.settings.mode === v, disabled: !isHost(), onchange: () => send("setSettings", { mode: v }) }),
@@ -248,8 +247,6 @@ function lobbyView() {
 function gameView() {
   const m = me();
   const myTurn = S.turn === ME && S.status === "playing";
-  const track = viewTrack || m.track || "rat";
-  const anyFast = S.players.some((p) => p.track === "fast");
   return h("div", {},
     h("div", { class: "topbar" },
       h("span", { class: "title" }, "월급 탈출"),
@@ -265,13 +262,8 @@ function gameView() {
       leaveButton(),
     ),
     h("div", { class: "game" },
-      h("div", {},
-        (anyFast || m.track === "fast") && S.settings.mode === "full" && h("div", { class: "tabs" },
-          h("button", { class: "btn" + (track === "rat" ? " on" : ""), onclick: () => { viewTrack = "rat"; render(); } }, "월급 트랙"),
-          h("button", { class: "btn" + (track === "fast" ? " on" : ""), onclick: () => { viewTrack = "fast"; render(); } }, "자유 트랙"),
-        ),
-        boardView(track, myTurn),
-      ),
+      boardView(m),
+      h("div", { class: "center" }, centerView(myTurn)),
       h("div", { class: "side" },
         m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
         othersView(),
@@ -292,38 +284,69 @@ function perimeter(w, hgt) {
   return cells;
 }
 
-function boardView(track, myTurn) {
+function boardSpace(sp, fast) {
+  if (!fast) return { type: sp, label: META.spaceNames[sp] };
+  const { type, name, cost, cf, need, effect } = sp;
+  switch (type) {
+    case "payday": return { type, label: "자유 월급날" };
+    case "invest": return { type, label: name, sub: `${won(cost)} · 월 +${won(cf)}` };
+    case "venture": return { type, label: name, sub: `${won(cost)} · 주사위 ${need} 이상이면 월 +${won(cf)}` };
+    case "dream": {
+      const d = dreamOf(sp.dream);
+      return { type, label: `꿈: ${d.name}`, sub: won(d.cost) };
+    }
+    case "crisis": return { type, label: `위기: ${name}`, sub: effect === "half" ? "현금 절반 잃음" : "현금 1/4 잃음" };
+  }
+}
+
+function boardView(m) {
+  const track = m.track || "rat";
   const fast = track === "fast";
   const spaces = fast ? META.fastBoard : META.ratBoard;
-  const [w, hgt] = fast ? [6, 6] : [7, 6];
-  const cells = perimeter(w, hgt);
-  const m = me();
-  const here = S.players.find((p) => p.id === S.turn);
-  return h("div", { class: "board", style: { "--w": w, "--h": hgt } },
-    spaces.map((sp, i) => {
-      const type = fast ? sp.type : sp;
-      const [r, c] = cells[i];
-      const tokens = S.players.filter((p) => (p.track || "rat") === track && p.pos === i);
-      let label = META.spaceNames[type], sub = "";
-      if (fast) {
-        if (type === "payday") label = "자유 월급날";
-        else if (type === "invest") { label = sp.name; sub = `${won(sp.cost)} → +${won(sp.cf)}`; }
-        else if (type === "venture") { label = sp.name; sub = `${won(sp.cost)}, 주사위 ${sp.need}↑ +${won(sp.cf)}`; }
-        else if (type === "dream") { const d = dreamOf(sp.dream); label = "꿈: " + d.name; sub = won(d.cost); }
-        else if (type === "crisis") { label = "위기: " + sp.name; sub = sp.effect === "half" ? "현금 절반 잃음" : "현금 1/4 잃음"; }
-      }
-      const owner = fast && S.fastOwned[String(i)];
-      return h("div", {
-        class: `space sp-${type}` + (here && (here.track || "rat") === track && here.pos === i ? " here" : "")
-          + (owner ? " owned" : "") + (fast && type === "dream" && sp.dream === m.dream ? " mydream" : ""),
-        style: { gridRow: r, gridColumn: c },
-        "data-owner": owner ? pname(owner) : null,
-        title: label + (sub ? ` (${sub})` : ""),
-      },
-      h("div", {}, h("div", { class: "label" }, label), sub && h("div", { class: "sub" }, sub)),
-      h("div", { class: "tokens" }, tokens.map((p) => h("span", { class: "dot", style: { background: p.color }, title: p.name }))));
-    }),
-    h("div", { class: "center", style: { gridColumn: `2 / ${w}`, gridRow: `2 / ${hgt}` } }, centerView(myTurn)),
+  const tiles = spaces.map((sp) => boardSpace(sp, fast));
+  const players = S.players.filter((p) => (p.track || "rat") === track);
+  const compactRows = spaces.length / 2 - 2;
+  const compactCells = perimeter(4, compactRows);
+  const fastCells = fast ? perimeter(6, 6) : null;
+  const heading = fast ? "패스트트랙" : "쥐경주";
+  return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
+    h("header", { class: "track-header" },
+      h("h2", { id: "track-heading" }, heading),
+      h("span", {}, "시계 방향으로 이동"),
+    ),
+    h("div", { class: "track-board", style: { "--compact-rows": compactRows } },
+      h("div", { class: "track-hub" },
+        h("span", {}, "내 위치"),
+        h("strong", {}, tiles[m.pos].label),
+        h("span", {}, `${m.pos + 1} / ${spaces.length}칸`),
+      ),
+      h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
+        tiles.map(({ type, label, sub }, i) => {
+          const angle = 2 * Math.PI * i / spaces.length;
+          const [compactRow, compactCol] = compactCells[i];
+          const [row, col] = fast ? fastCells[i] : [null, null];
+          const tokens = players.filter((p) => p.pos === i);
+          const owner = fast && S.fastOwned[String(i)];
+          const myDream = fast && type === "dream" && spaces[i].dream === m.dream;
+          return h("li", {
+            class: `space sp-${type}` + (tokens.some((p) => p.id === S.turn) ? " here" : "") + (myDream ? " mydream" : ""),
+            style: {
+              "--tile-x": `${50 + 43.5 * Math.sin(angle)}%`, "--tile-y": `${50 - 43.5 * Math.cos(angle)}%`,
+              "--tile-row": row, "--tile-col": col, "--compact-row": compactRow, "--compact-col": compactCol,
+            },
+            title: `${i + 1}번 칸 · ${label}`,
+          },
+          h("span", { class: "label" }, label),
+          sub && h("span", { class: "sub" }, sub),
+          myDream && h("span", { class: "tile-note" }, "내 꿈"),
+          owner && h("span", { class: "tile-note" }, `${pname(owner)} 소유`),
+          h("div", { class: "tokens" }, tokens.map((p) => h("span", {
+            class: "dot" + (p.id === ME ? " mine" : ""), style: { background: p.color }, role: "img",
+            "aria-label": p.id === ME ? `${p.name} (나)` : p.name, title: p.name,
+          }))));
+        }),
+      ),
+    ),
   );
 }
 
@@ -337,7 +360,7 @@ function diceView() {
 
 function cardView(c) {
   if (!c) return null;
-  const kindLabel = { small: "작은 기회", big: "큰 기회", market: "시장 소식", spend: "소비", fast: "자유 트랙" }[c.deck];
+  const kindLabel = { small: "작은 기회", big: "큰 기회", market: "시장 소식", spend: "소비", fast: "패스트트랙" }[c.deck];
   let title = "", body = null, rows = [];
   if (c.type === "stock") {
     title = `${META.stocks[c.symbol]} 주식`;
@@ -385,7 +408,7 @@ function centerView(myTurn) {
     out.push(h("div", { class: "turnline" },
       h("span", { class: "dot", style: { background: cur.color } }),
       myTurn ? "내 차례예요!" : `${cur.name} 님 차례`,
-      cur.track === "fast" && h("span", { class: "badge fast" }, "자유 트랙"),
+      cur.track === "fast" && h("span", { class: "badge fast" }, "패스트트랙"),
       h("span", { style: { flex: 1 } }), diceView()));
   }
   out.push(cardView(c));
@@ -538,7 +561,7 @@ function fastStatement(m) {
   const gain = f.cf - f.start;
   const d = dreamOf(m.dream);
   return h("div", { class: "panel fs" },
-    h("h3", {}, "자유 트랙", h("span", { class: "badge fast" }, "탈출 성공")),
+    h("h3", {}, "패스트트랙", h("span", { class: "badge fast" }, "탈출 성공")),
     h("div", { class: "row", style: { justifyContent: "space-between" } },
       h("div", {}, h("div", { class: "muted small" }, "현금"), h("div", { class: "bigcash num" }, won(m.cash))),
       h("div", { style: { textAlign: "right" } }, h("div", { class: "muted small" }, "자유 현금흐름"), h("div", { class: "bigcash num pos" }, won(f.cf)))),
@@ -564,7 +587,7 @@ function othersView() {
           p.id === ME && h("span", { class: "muted small" }, "(나)"),
           h("span", { class: "muted small" }, p.jobName),
           p.id === S.hostId && h("span", { class: "badge" }, "방장"),
-          fast && h("span", { class: "badge fast" }, "자유 트랙"),
+          fast && h("span", { class: "badge fast" }, "패스트트랙"),
           p.skipTurns > 0 && h("span", { class: "badge off" }, `쉼 ${p.skipTurns}`),
           !p.connected && h("span", { class: "badge off" }, "연결 안 됨")),
         h("div", { class: "stats num" },
