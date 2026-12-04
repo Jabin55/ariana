@@ -177,8 +177,14 @@ setInterval(() => {
 function render() {
   const focus = document.activeElement && document.activeElement.id;
   const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const previousActivity = document.getElementById("board-activity");
+  const activityScroll = previousActivity?.scrollTop;
   $app.replaceChildren(!session ? (pendingRoom ? roomEntryView() : homeView()) : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
     : S.status === "lobby" ? lobbyView() : S.status === "drawing" ? jobDrawView() : gameView());
+  const activity = document.getElementById("board-activity");
+  if (activity && previousActivity?.dataset.activityKey === activity.dataset.activityKey) {
+    activity.scrollTop = activityScroll;
+  }
   positionJobShuffle();
   if (focus) {
     const el = document.getElementById(focus);
@@ -483,13 +489,11 @@ function gameView() {
     ),
     h("div", { class: "game" },
       playerCardsView(),
-      boardView(m),
+      boardView(m, myTurn),
       h("div", { class: "side" },
-        h("div", { class: "center" }, centerView(myTurn)),
-        h("div", { class: "game-details" },
-          m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
-          h("div", { class: "panel" }, h("h3", {}, "진행 기록"),
-            h("div", { class: "log" }, [...S.log].reverse().map((l) => h("div", { class: "k-" + l.k }, l.t))))),
+        m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
+        h("div", { class: "panel" }, h("h3", {}, "진행 기록"),
+          h("div", { class: "log" }, [...S.log].reverse().map((l) => h("div", { class: "k-" + l.k }, l.t)))),
       ),
     ),
     S.status === "ended" && !endHidden && endOverlay(),
@@ -548,7 +552,7 @@ function boardDecks() {
     }, label)));
 }
 
-function boardView(m) {
+function boardView(m, myTurn) {
   const track = m.track || "rat";
   const fast = track === "fast";
   const spaces = fast ? META.fastBoard : META.ratBoard;
@@ -579,7 +583,14 @@ function boardView(m) {
         "내 위치 ", h("strong", {}, tiles[m.pos].label), ` · ${m.pos + 1} / ${spaces.length}칸`),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
-      !fast && h("div", { class: "track-hub" }, boardDecks()),
+      h("div", { class: "track-hub" },
+        h("div", { class: "board-roll" }, boardDice(m, myTurn)),
+        !fast && boardDecks(),
+        h("section", {
+          id: "board-activity", class: "center", tabindex: 0, "aria-label": "카드와 차례 진행",
+          "data-activity-key": [S.code, S.turn, S.rollId, S.phase].join(":"),
+        }, centerView(myTurn)),
+      ),
       h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
         tiles.map(({ type, label, sub }, i) => {
           const angle = 2 * Math.PI * i / spaces.length;
@@ -618,6 +629,19 @@ function diceView() {
   const animate = key !== lastDiceKey;
   lastDiceKey = key;
   return h("div", { class: "dice" }, S.dice.map((d) => h("div", { class: "die" + (animate ? " roll" : "") }, d)));
+}
+
+function boardDice(m, myTurn) {
+  if (!myTurn || S.phase !== "roll") return diceView();
+  if (m.track === "fast") {
+    return h("button", { class: "btn primary", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)");
+  }
+  if (m.charityTurns > 0) {
+    return h("div", { class: "board-roll-options", role: "group", "aria-label": "주사위 개수 선택" },
+      h("button", { class: "btn primary", onclick: () => send("roll", { dice: 1 }) }, "1개 굴리기"),
+      h("button", { class: "btn primary", onclick: () => send("roll", { dice: 2 }) }, "2개 굴리기"));
+  }
+  return h("button", { class: "btn primary", onclick: () => send("roll", { dice: 1 }) }, "🎲 주사위 굴리기");
 }
 
 function cardView(c) {
@@ -671,8 +695,7 @@ function centerView(myTurn) {
       h("span", { class: "dot", style: { background: cur.color } }),
       myTurn ? "내 차례예요!" : `${cur.name} 님 차례`,
       cur.isNpc && h("span", { class: "badge" }, "NPC"),
-      cur.track === "fast" && h("span", { class: "badge fast" }, "패스트트랙"),
-      h("span", { style: { flex: 1 } }), diceView()));
+      cur.track === "fast" && h("span", { class: "badge fast" }, "패스트트랙")));
   }
   out.push(cardView(c));
 
@@ -710,23 +733,13 @@ function centerView(myTurn) {
   }
 
   if (S.status !== "playing") return out;
-  if (!myTurn) {
-    out.push(h("p", { class: "muted" }, cur.isNpc ? "컴퓨터 상대가 자동으로 차례를 진행하고 있어요." :
-      `${cur.name} 님이 진행하는 동안 기다려 주세요. 내 재무제표를 살펴보며 다음 계획을 세워 보세요.`));
-    return out;
-  }
+  if (!myTurn) return out;
   const A = [];
   const end = (label = "차례 끝내기", disabled = false) => h("button", { class: "btn primary big", disabled, onclick: () => send("endTurn") }, label);
   switch (S.phase) {
     case "roll":
-      if (m.track === "fast") A.push(h("button", { class: "btn primary big", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)"));
-      else if (m.charityTurns > 0) {
-        A.push(h("div", { class: "row" },
-          h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 1 }) }, "🎲 1개 굴리기"),
-          h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 2 }) }, "🎲🎲 2개 굴리기")),
-        h("div", { class: "muted small" }, `기부 혜택이 ${m.charityTurns}번 남았어요.`));
-      } else A.push(h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 1 }) }, "🎲 주사위 굴리기"));
-      break;
+      if (m.charityTurns > 0) out.push(h("div", { class: "muted small" }, `기부 혜택이 ${m.charityTurns}번 남았어요.`));
+      return out;
     case "drawCard":
       return out;
     case "deal":
