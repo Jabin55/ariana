@@ -492,9 +492,8 @@ function gameView() {
       playerCardsView(),
       boardView(m, myTurn),
       h("div", { class: "side" },
-        m.track === "fast" ? fastStatement(m) : statement(m, myTurn),
-        h("div", { class: "panel" }, h("h3", {}, "진행 기록"),
-          h("div", { class: "log" }, [...S.log].reverse().map((l) => h("div", { class: "k-" + l.k }, l.t)))),
+        m.track === "fast" ? fastStatement(m) : statement(m),
+        m.track !== "fast" && S.status === "playing" && bankView(m),
       ),
     ),
     S.status === "ended" && !endHidden && endOverlay(),
@@ -796,10 +795,9 @@ function centerView(myTurn) {
   return out;
 }
 
-function statement(m, myTurn) {
+function statement(m) {
   const k = m.calc;
   const pct = k.expenses ? Math.min(100, (k.passive / k.expenses) * 100) : 0;
-  const unit = META.bankUnit;
   const assetRows = (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", { class: cls(a.cf) }, signed(a.cf))));
   const loanRows = Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" }, h("td", {}, META.loanNames[key]), h("td", {}, won(l.pay))));
   return h("div", { class: "panel fs" },
@@ -838,13 +836,18 @@ function statement(m, myTurn) {
       (m.assets || []).filter((a) => a.mortgage > 0).map((a) => h("tr", { class: "sub" }, h("td", {}, `${a.name} 대출`), h("td", {}, won(a.mortgage)))),
       h("tr", { class: "sub" }, h("td", {}, "은행 대출"), h("td", {}, won(m.bankLoan))),
     ),
-    S.status === "playing" && h("details", { style: { marginTop: "10px" } },
-      h("summary", {}, "은행 (대출 받기 · 갚기)"),
-      h("p", { class: "muted small" }, `${won(unit)} 단위, ${won(unit)}당 월 이자 ${won(META.bankRate)}. 현금이 모자라면 자동으로 빌려요.`),
-      h("div", { class: "row" },
-        input("bankAmt", { type: "number", min: unit, step: unit, placeholder: String(unit), style: { width: "120px" } }),
-        h("button", { class: "btn", onclick: () => send("borrow", { amount: Number(inputs.bankAmt || unit) }) }, "빌리기"),
-        h("button", { class: "btn", disabled: !m.bankLoan, onclick: () => send("repay", { loan: "bank", amount: Number(inputs.bankAmt || unit) }) }, "갚기"))),
+  );
+}
+
+function bankView(m) {
+  const unit = META.bankUnit;
+  return h("section", { class: "panel", "aria-labelledby": "bank-heading" },
+    h("h3", { id: "bank-heading" }, "은행"),
+    h("p", { class: "muted small" }, `${won(unit)} 단위, ${won(unit)}당 월 이자 ${won(META.bankRate)}. 현금이 모자라면 자동으로 빌려요.`),
+    h("div", { class: "row" },
+      input("bankAmt", { type: "number", min: unit, step: unit, placeholder: String(unit), "aria-label": "대출·상환 금액 (만원)", style: { width: "120px" } }),
+      h("button", { class: "btn", onclick: () => send("borrow", { amount: Number(inputs.bankAmt || unit) }) }, "빌리기"),
+      h("button", { class: "btn", disabled: !m.bankLoan, onclick: () => send("repay", { loan: "bank", amount: Number(inputs.bankAmt || unit) }) }, "갚기")),
   );
 }
 

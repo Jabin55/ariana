@@ -478,19 +478,6 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .player-card-stats dd { margin: 0 0 0 auto; font-weight: 700; text-align: right; }
 .player-card .progress { height: 7px; }
 
-.log { max-height: 280px; overflow: auto; display: flex; flex-direction: column-reverse; gap: 2px; font-size: 13px; }
-.log div { padding: 3px 6px; border-radius: 6px; }
-.log .k-turn { font-weight: 700; background: #f3f4f6; }
-.log .k-pay { color: var(--good); }
-.log .k-bad { color: var(--bad); }
-.log .k-good { color: var(--good); }
-.log .k-buy { color: #1d4ed8; }
-.log .k-sell { color: #7c3aed; }
-.log .k-win { background: #fef3c7; font-weight: 800; }
-.log .k-big { font-weight: 700; }
-.log .k-card { color: #374151; }
-.log .k-loan { color: var(--gold); }
-
 details summary { cursor: pointer; font-weight: 700; }
 
 #toast {
