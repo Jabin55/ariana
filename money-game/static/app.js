@@ -608,7 +608,7 @@ function boardSpace(sp, fast) {
     case "venture": return { type, label: name, sub: `${won(cost)} · 주사위 ${need} 이상이면 월 +${won(cf)}` };
     case "dream": {
       const d = dreamOf(sp.dream);
-      return { type, label: `꿈: ${d.name}`, sub: won(d.cost) };
+      return { type, label: d.name, sub: won(d.cost) };
     }
     case "crisis": return { type, label: `위기: ${name}`, sub: "현금 절반 잃음" };
   }
@@ -964,6 +964,12 @@ function summaryItem(key, label, text, ddClass = "", hidden = false) {
   return h("div", { class: delta != null ? "flash" : "" }, h("dt", {}, label),
     h("dd", { class: "num " + ddClass }, delta ? h("span", { class: "delta" }, signed(delta)) : null, text));
 }
+function stackItem(key, label, text, ddClass = "") {
+  const delta = flashOf(key);
+  return h("div", { class: delta != null ? "flash" : "" },
+    h("dt", {}, label, delta ? h("span", { class: "delta" }, signed(delta)) : null),
+    h("dd", { class: "num " + ddClass }, text));
+}
 function ledgerPanel(m) {
   return h("section", { class: "panel fs ledger", "aria-labelledby": "ledger-heading" },
     h("h3", { id: "ledger-heading" }, "거래 기록", h("span", { class: "muted small" }, "최근 것이 위")),
@@ -1079,9 +1085,10 @@ function fastStatement(m) {
   return h("div", { class: "panel fs" },
     h("h3", {}, "패스트트랙", h("span", { class: "badge fast" }, "탈출 성공")),
     // 쳇바퀴 재무제표와 같이 현금과 자유 현금흐름을 표의 한 행에 50:50으로 나란히 보여 준다.
-    h("dl", { class: "fs-summary" },
-      summaryItem("cash", "현금", won(m.cash)),
-      summaryItem("fastcf", "자유 현금흐름", won(f.cf), "pos")),
+    // 패스트트랙은 처음부터 두 줄: 윗줄에 이름(바뀌면 그 오른쪽에 바뀐 양), 아랫줄에 금액
+    h("dl", { class: "fs-summary fs-stack" },
+      stackItem("cash", "현금", won(m.cash)),
+      stackItem("fastcf", "자유 현금흐름", won(f.cf), "pos")),
     h("div", { class: "section" }, `현금흐름 승리: 초기 수입에서 ${won(META.fastGoal)} 이상 늘리기`),
     h("table", {}, h("tbody", {},
       h("tr", {}, h("td", {}, "초기 패스트트랙 수입"), h("td", {}, won(f.start))),

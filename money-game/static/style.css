@@ -633,3 +633,12 @@ dialog li { margin-bottom: 6px; }
 }
 .pause-banner span { font-size: .9375rem; font-weight: 600; }
 .game.is-paused { filter: grayscale(.6); opacity: .7; pointer-events: none; }
+
+/* 패스트트랙 요약: 늘 두 줄 (이름 + 바뀐 양 / 금액) */
+.fs-summary.fs-stack > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; }
+.fs-summary.fs-stack dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.fs-summary.fs-stack dt .delta { margin-right: 0; font-size: .9em; }
+.fs-summary.fs-stack dd { margin: 0; text-align: right; }
+/* 패스트트랙 칸 색: 자유 월급날은 하늘색, 꿈 칸은 노란색 */
+.track-fast .sp-payday { --tile-color: #a9dcf5; }
+.track-fast .sp-dream { --tile-color: #f9df88; }
