@@ -904,7 +904,7 @@ function playerCardsView() {
         h("dl", { class: "player-card-stats num" },
           stat("현금", won(p.cash)),
           fast ? stat("패스트트랙 수입", won(p.fast.cf), "pos")
-            : [stat("월 현금흐름", signed(k.cashflow), cls(k.cashflow)),
+            : [stat("월급날 받는 돈", signed(k.cashflow), cls(k.cashflow)),
                stat("불로소득 / 총지출", `${won(k.passive)} / ${won(k.expenses)}`)]),
         h("div", { class: "progress" + (fast ? " gold" : "") },
           h("div", { style: { width: Math.max(0, Math.min(100, progress * 100)) + "%" } })));
