@@ -12,6 +12,7 @@ from math import ceil
 
 from . import data as D
 
+NPC_WATCH_MAX = 4
 COLORS = ["#e4572e", "#2e86ab", "#f2a541", "#3bb273", "#7b5ea7", "#e15ba6"]
 NAME_MAX = 12
 LOG_MAX = 80
@@ -382,10 +383,16 @@ class Room:
     def _a_add_npc(self, p, a, is_host):
         self._need_lobby()
         self._need_host(is_host)
-        if len(self.players) != 1:
-            raise GameError("참가자가 혼자일 때 NPC 한 명을 추가할 수 있어요.")
         taken = {q["name"] for q in self.players}
-        name = "컴퓨터 상대" if "컴퓨터 상대" not in taken else "컴퓨터"
+        if self.member(p["id"]) in self.spectators:
+            # 관전 화면 방장은 NPC끼리 하는 게임을 띄울 수 있어요.
+            if len(self.players) >= NPC_WATCH_MAX:
+                raise GameError(f"NPC는 {NPC_WATCH_MAX}명까지 추가할 수 있어요.")
+            name = next(f"컴퓨터 {n}" for n in range(1, 100) if f"컴퓨터 {n}" not in taken)
+        else:
+            if len(self.players) != 1:
+                raise GameError("참가자가 혼자일 때 NPC 한 명을 추가할 수 있어요.")
+            name = "컴퓨터 상대" if "컴퓨터 상대" not in taken else "컴퓨터"
         self.add_player(name, dream=self.rng.choice(D.DREAMS)["id"], npc=True)
 
     def _a_claim_host(self, p, a, is_host):

@@ -312,12 +312,6 @@ function roomEntryView() {
   });
   return h("div", { class: "lobby" },
     h("form", { class: "room-entry", onsubmit: join },
-      h("dl", { class: "entry-summary" }, [
-        ["방 이름", room.roomName],
-        ["게임 방식", modeTitle(room.mode)],
-        ["방 코드", room.code, "entry-code"],
-      ].map(([label, value, className]) => h("div", { class: "panel entry-summary-item" },
-        h("dt", {}, label), h("dd", { class: className }, value)))),
       dreamPicker(inputs.entryDream, (id) => { inputs.entryDream = id; render(); }),
       h("div", { class: "panel entry-controls" },
         h("div", { class: "entry-field" },
@@ -403,7 +397,7 @@ function dreamPicker(selectedId, selectDream) {
 function lobbyView() {
   const link = `${location.origin}/?room=${S.code}`;
   const host = isHost();
-  const canAddNpc = host && S.players.length === 1;
+  const canAddNpc = host && (spectating() ? S.players.length < 4 : S.players.length === 1);
   return h("div", { class: "lobby room-lobby" },
     h("header", { class: "panel lobby-header" },
       h("h2", { class: "room-title" }, S.roomName),

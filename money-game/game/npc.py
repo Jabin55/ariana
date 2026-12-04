@@ -23,17 +23,24 @@ def _sale(room: Room, player: dict) -> dict | None:
 
 
 def next_move(room: Room) -> tuple[str, dict] | None:
-    player = next((p for p in room.players if p["isNpc"]), None)
-    if player is None:
+    npcs = [p for p in room.players if p["isNpc"]]
+    if room.status == "drawing":
+        for player in npcs:
+            if player["id"] not in room.job_picks:
+                return player["id"], {"type": "pickJob", "slot": room.available_job_cards(player["id"])[0]}
         return None
-    if room.status == "drawing" and player["id"] not in room.job_picks:
-        return player["id"], {"type": "pickJob", "slot": room.available_job_cards(player["id"])[0]}
     if room.status != "playing":
         return None
-    action = _sale(room, player)
-    if action is None and room.current is player:
+    for player in npcs:
+        action = _sale(room, player)
+        if action is not None:
+            return player["id"], action
+    player = room.current
+    if player in npcs:
         action = _turn_move(room, player)
-    return (player["id"], action) if action is not None else None
+        if action is not None:
+            return player["id"], action
+    return None
 
 
 def _turn_move(room: Room, player: dict) -> dict | None:

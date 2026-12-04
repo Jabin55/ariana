@@ -825,3 +825,24 @@ def test_spectator_host_watches_without_playing():
             msg = ws.receive_json()
             assert msg["type"] == "state" and msg["you"] == spec["playerId"]
         assert student["playerId"] in {p["id"] for p in room.players}
+
+
+def test_spectator_host_can_watch_npcs_only_game():
+    from game.npc import next_move
+
+    room = Room("NPCW", seed=3)
+    spec = room.add_spectator()
+    for _ in range(4):
+        room.act(spec["id"], {"type": "addNpc"})
+    assert [p["name"] for p in room.players] == ["컴퓨터 1", "컴퓨터 2", "컴퓨터 3", "컴퓨터 4"]
+    with pytest.raises(GameError):
+        room.act(spec["id"], {"type": "addNpc"})
+    room.act(spec["id"], {"type": "start"})
+    movers = set()
+    for _ in range(400):
+        move = next_move(room)
+        if move is None:
+            break
+        movers.add(move[0])
+        room.act(*move)
+    assert room.status == "playing" and len(movers) == 4
