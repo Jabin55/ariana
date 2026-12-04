@@ -581,8 +581,8 @@ function boardView(m, myTurn) {
           tile?.scrollIntoView({ block: "center", inline: "nearest" });
         },
       },
-        h("span", {}, "내 위치: ", h("strong", {}, tiles[m.pos].label)),
-        h("span", {}, "칸: ", h("strong", {}, `${m.pos + 1}/${spaces.length}칸`))),
+        h("span", {}, "내 위치"), h("span", {}, ": "), h("strong", {}, tiles[m.pos].label),
+        h("span", {}, "칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
       h("div", { class: "track-hub" },
