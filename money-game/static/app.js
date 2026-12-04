@@ -693,6 +693,9 @@ function boardView(m, myTurn) {
           id: "board-activity", class: "center", tabindex: 0, "aria-label": "카드와 차례 진행",
           "data-activity-key": [S.code, S.turn, S.rollId, S.phase].join(":"),
         }, centerView(myTurn)),
+        // 패스트트랙 거래 기록은 주사위·진행 칸 바로 아래에
+        fast && h("section", { class: "panel fs hub-ledger", "aria-labelledby": "fast-ledger-heading" },
+          h("h3", { id: "fast-ledger-heading" }, "거래 기록"), ledgerList(m, 6)),
         fast && h("div", { class: "hub-statement" }, fastStatement(m)),
       ),
       h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
@@ -1142,8 +1145,6 @@ function fastStatement(m) {
       h("tbody", {}, f.invests.map(({ name, gain, total }) =>
         h("tr", {}, h("td", {}, name), h("td", {}, signed(gain)), h("td", {}, won(total))))),
     ) : h("p", { class: "muted small" }, "아직 없어요"),
-    h("div", { class: "section" }, "거래 기록 (최근 것이 위)"),
-    ledgerList(m, 6),
   );
 }
 

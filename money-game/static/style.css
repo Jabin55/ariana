@@ -411,7 +411,8 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   }
   .game-fast .track-fast .board-roll { grid-column: 1; grid-row: 1; }
   .game-fast .track-fast #board-activity { grid-column: 1; grid-row: 2; block-size: auto; min-block-size: var(--activity-height); }
-  .game-fast .track-fast .hub-statement { grid-column: 2; grid-row: 1 / 3; }
+  .game-fast .track-fast .hub-statement { grid-column: 2; grid-row: 1 / 4; }
+  .game-fast .track-fast .hub-ledger { grid-column: 1; grid-row: 3; align-self: start; }
 }
 @container (min-width: 40rem) {
   .track-rat .track-board { aspect-ratio: 1; }
@@ -643,3 +644,8 @@ dialog li { margin-bottom: 6px; }
 .track-fast .sp-payday { --tile-color: #a9dcf5; }
 .track-fast .sp-dream { --tile-color: #f9df88; }
 
+
+/* 패스트트랙 거래 기록: 보드 가운데 공간의 주사위·진행 칸 아래 */
+.hub-ledger { display: none; min-width: 0; box-shadow: none; }
+.game-fast .hub-ledger { display: block; }
+.hub-ledger h3 { margin-top: 0; }
