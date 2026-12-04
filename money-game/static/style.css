@@ -413,6 +413,9 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   .game-fast .track-fast #board-activity { grid-column: 1; grid-row: 2; block-size: auto; min-block-size: var(--activity-height); }
   .game-fast .track-fast .hub-statement { grid-column: 2; grid-row: 1 / 4; }
   .game-fast .track-fast .hub-ledger { grid-column: 1; grid-row: 3; align-self: start; }
+  /* 가로(넓은) 화면: 거래 기록·투자 기록 칸은 처음부터 정해진 높이로 두고, 내용이 늘면 칸 안에서 스크롤 */
+  .game-fast .track-fast .hub-ledger { block-size: 235px; overflow-y: auto; }
+  .game-fast .track-fast .fast-invests { block-size: 190px; overflow-y: auto; }
 }
 @container (min-width: 40rem) {
   .track-rat .track-board { aspect-ratio: 1; }
