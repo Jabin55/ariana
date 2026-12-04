@@ -193,17 +193,29 @@ function render() {
 }
 
 function positionJobShuffle() {
+  // 카드가 한가운데로 모였다가 제자리로 퍼지는 움직임. 카드 위치를 잰 뒤 실제 픽셀 값으로 움직임을 시작해야
+  // 어느 브라우저에서나 화면에 그대로 보인다. 화면을 다시 그려도 시작 시각에 맞춰 이어서 움직인다.
   const deck = $app.querySelector(".job-deck.shuffle");
   if (!deck) return;
   const cards = Array.from(deck.children);
-  const positions = cards.map((card) => ({ x: card.offsetLeft, y: card.offsetTop }));
   const centerX = (deck.clientWidth - cards[0].offsetWidth) / 2;
   const centerY = (deck.clientHeight - cards[0].offsetHeight) / 2;
+  const elapsed = performance.now() - jobShuffleStartedAt;
   cards.forEach((card, index) => {
-    const { x, y } = positions[index];
-    card.style.setProperty("--job-stack-x", `${centerX - x + (index % 4 - 1.5) * 7}px`);
-    card.style.setProperty("--job-stack-y", `${centerY - y + (index % 3 - 1) * 6}px`);
-    card.style.setProperty("--job-stack-turn", `${(index - (cards.length - 1) / 2) * 4}deg`);
+    card.getAnimations().filter((a) => a.id === "job-shuffle").forEach((a) => a.cancel());
+    const dx = centerX - card.offsetLeft + (index % 4 - 1.5) * 7;
+    const dy = centerY - card.offsetTop + (index % 3 - 1) * 6;
+    const turn = (index - (cards.length - 1) / 2) * 4;
+    const stacked = `translate(${dx}px, ${dy}px) rotate(${turn}deg) scale(.88)`;
+    const move = card.animate([
+      { offset: 0, transform: "none" },
+      { offset: 0.2, transform: "none", easing: "ease-in-out" },
+      { offset: 0.43, transform: stacked },
+      { offset: 0.71, transform: stacked, easing: "ease-in-out" },
+      { offset: 0.96, transform: "none" },
+      { offset: 1, transform: "none" },
+    ], { duration: JOB_SHUFFLE_MS, fill: "both", id: "job-shuffle" });
+    move.currentTime = Math.min(Math.max(elapsed, 0), JOB_SHUFFLE_MS);
   });
 }
 window.addEventListener("resize", positionJobShuffle);
