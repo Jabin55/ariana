@@ -866,8 +866,8 @@ function statement(m) {
 function bankView(m) {
   const unit = META.bankUnit;
   return h("section", { class: "panel", "aria-labelledby": "bank-heading" },
-    h("h3", { id: "bank-heading" }, "은행"),
-    h("p", { class: "muted small" }, `${won(unit)} 단위. 월 이자 ${Math.round(META.bankRate / unit * 100)}%`),
+    h("h3", { id: "bank-heading", class: "bank-head" }, "은행",
+      h("span", { class: "muted small" }, `${won(unit)} 단위. 월 이자 ${Math.round(META.bankRate / unit * 100)}%`)),
     h("div", { class: "row" },
       input("bankAmt", { type: "number", min: unit, step: unit, placeholder: String(unit), "aria-label": "대출·상환 금액 (만원)", style: { width: "120px" } }),
       h("button", { class: "btn", onclick: () => send("borrow", { amount: Number(inputs.bankAmt || unit) }) }, "빌리기"),

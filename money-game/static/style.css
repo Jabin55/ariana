@@ -23,6 +23,10 @@
   --sp-crisis: #b91c1c;
 }
 * { box-sizing: border-box; }
+/* 처음 화면·꿈 고르기·대기실·직업 뽑기 화면의 너비 (게임 화면은 넓게 따로 씀) */
+:root { --page-width: 900px; }
+.bank-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.bank-head .small { font-weight: 400; }
 html, body { margin: 0; }
 body {
   font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
@@ -56,7 +60,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .panel { background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
 
 /* ── 처음 화면 ── */
-.home { max-width: 860px; margin: 0 auto; padding: 48px 20px; }
+.home { max-width: var(--page-width); margin: 0 auto; padding: 48px 20px; }
 .home header { text-align: center; margin-bottom: 28px; }
 .home h1 { font-size: 40px; letter-spacing: -1px; }
 .home h1 span { color: var(--good); }
@@ -68,7 +72,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 @media (max-width: 640px) { .home .cards { grid-template-columns: 1fr; } }
 
 /* ── 대기실 ── */
-.lobby { max-width: 760px; margin: 0 auto; padding: 32px 20px; display: grid; gap: 16px; }
+.lobby { max-width: var(--page-width); margin: 0 auto; padding: 32px 20px; display: grid; gap: 16px; }
 .room-entry { display: grid; gap: 16px; }
 .room-title { overflow-wrap: anywhere; }
 .entry-summary {
@@ -93,7 +97,6 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .entry-field .input { width: 100%; min-height: 44px; font-size: 1rem; }
 .entry-actions { display: flex; gap: clamp(4px, 1.5vw, 8px); }
 .entry-actions .btn { min-height: 44px; padding-inline: clamp(8px, 2vw, 14px); white-space: nowrap; font-size: 1rem; }
-.room-lobby { max-width: 1000px; }
 .lobby-header {
   display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) max-content;
   align-items: center; gap: 12px clamp(8px, 1.7vw, 18px);
@@ -119,7 +122,8 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .lobby-roster-heading .btn { flex: none; min-height: 44px; white-space: nowrap; }
 @media (min-width: 760px) {
   .lobby-header { grid-template-columns: minmax(0, 1fr) max-content max-content auto; }
-  .lobby-actions { grid-column: auto; grid-auto-columns: 7rem; }
+  .lobby-actions { grid-column: auto; grid-auto-columns: minmax(6.5rem, max-content); }
+  .lobby-actions .btn { white-space: nowrap; padding-inline: 12px; }
 }
 .plist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .plist li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
@@ -166,13 +170,12 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .mode-detail { display: block; }
 
 /* ── 직업 뽑기 ── */
-.job-draw { max-width: 640px; }
 .job-panel { min-width: 0; padding: 24px; text-align: center; }
 .job-roster { min-width: 0; }
 .job-roster .plist li { flex-wrap: wrap; gap: 4px 8px; overflow-wrap: anywhere; }
 @media (min-width: 860px) {
   .job-draw {
-    max-width: 900px; grid-template-columns: minmax(0, 1fr) 240px;
+    grid-template-columns: minmax(0, 1fr) 240px;
     gap: 16px; align-items: start;
   }
 }
