@@ -198,6 +198,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 }
 .track-fast { color: #fff8ed; background: #342b47; }
 .track-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0 2px 10px; }
+.track-title { display: grid; gap: 6px; justify-items: start; }
 .track-header h2 { margin: 0; font-size: clamp(21px, 4vw, 30px); }
 .track-location {
   margin-inline-start: auto; padding: 4px 8px; border: 1px solid #ffffff70; border-radius: 8px;

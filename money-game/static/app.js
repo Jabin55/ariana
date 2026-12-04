@@ -463,8 +463,6 @@ function gameView() {
       h("span", { class: "row" }, h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName)),
       h("span", { class: "conn" + (connected ? "" : " bad") }, connected ? "● 연결됨" : "● 연결 끊김, 다시 연결하는 중"),
       h("span", { class: "spacer" }),
-      S.status === "playing" && m.track === "rat" &&
-        h("button", { id: "claim-payday", class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
       waitingSellers.includes(ME) && h("button", {
         class: "btn primary tiny",
         onclick: () => {
@@ -562,7 +560,11 @@ function boardView(m) {
   const heading = fast ? "패스트트랙" : "쥐경주";
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
-      h("h2", { id: "track-heading" }, heading),
+      h("div", { class: "track-title" },
+        h("h2", { id: "track-heading" }, heading),
+        !fast && S.status === "playing" &&
+          h("button", { id: "claim-payday", type: "button", class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
+      ),
       h("button", {
         type: "button", class: "track-location", title: "보드에서 내 말 찾기",
         onclick: () => {
