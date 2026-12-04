@@ -315,7 +315,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   --deck-face: #be123c; --deck-edge: #881337; --deck-tint: #ffe4e6;
 }
 #deck-small, .card.small {
-  --deck-face: #1d4ed8; --deck-edge: #1e3a8a; --deck-tint: #dbeafe;
+  --deck-face: #047857; --deck-edge: #064e3b; --deck-tint: #d1fae5;
 }
 #deck-big, .card.big {
   --deck-face: #a14a07; --deck-edge: #78350f; --deck-tint: #fef3c7;
