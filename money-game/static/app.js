@@ -198,6 +198,37 @@ function hostClaim() {
   return h("button", { class: "btn tiny warn", onclick: () => send("claimHost") }, "방장 넘겨받기");
 }
 
+function dreamPicker(player) {
+  const selected = dreamOf(player.dream);
+  const previewName = h("strong", {});
+  const previewText = h("p", {});
+  const preview = h("div", { class: "dream-preview", role: "status", "aria-atomic": "true" }, previewName, previewText);
+  const show = (dream = selected) => {
+    const name = dream?.name || "꿈 설명";
+    if (previewName.textContent !== name) previewName.textContent = name;
+    const description = dream?.description || "꿈 버튼에 마우스를 올리거나 눌러 설명을 확인하세요.";
+    if (previewText.textContent !== description) previewText.textContent = description;
+  };
+  show();
+
+  return h("div", { class: "panel dream-panel" },
+    h("h3", {}, `내 꿈 고르기 (${META.dreams.length}개)`),
+    h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
+    preview,
+    h("div", { id: "dream-picker", class: "dreams", role: "group", "aria-label": "선택할 수 있는 꿈" },
+      META.dreams.map((dream) => h("button", {
+        id: `select-dream-${dream.id}`, type: "button", "data-dream-id": dream.id,
+        class: "btn" + (selected === dream ? " on" : ""), "aria-pressed": String(selected === dream),
+        onpointerenter: () => show(dream),
+        onpointerleave: () => show(dreamOf(document.activeElement?.getAttribute("data-dream-id"))),
+        onfocus: () => show(dream),
+        onblur: (event) => show(event.currentTarget.matches(":hover") ? dream : selected),
+        onclick: () => { show(dream); send("setDream", { dream: dream.id }); },
+      }, h("span", {}, dream.name), h("span", { class: "muted small" }, won(dream.cost)))),
+    ),
+  );
+}
+
 // 대기실
 function lobbyView() {
   const m = me();
@@ -226,15 +257,7 @@ function lobbyView() {
       ))),
       h("div", { class: "row", style: { marginTop: "8px" } }, hostClaim()),
     ),
-    h("div", { class: "panel" },
-      h("h3", {}, `내 꿈 고르기 (${META.dreams.length}개)`),
-      h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
-      h("div", { id: "dream-picker", class: "dreams", role: "group", "aria-label": "선택할 수 있는 꿈" }, META.dreams.map((d) => h("button", {
-        id: `select-dream-${d.id}`,
-        class: "btn" + (m.dream === d.id ? " on" : ""), "aria-pressed": String(m.dream === d.id),
-        onclick: () => send("setDream", { dream: d.id }),
-      }, h("div", {}, d.name), h("div", { class: "muted small" }, won(d.cost))))),
-    ),
+    dreamPicker(m),
     h("div", { class: "panel mode" },
       h("h3", {}, "게임 방식", !isHost() && h("span", { class: "muted small" }, " (방장이 정해요)")),
       [["full", "패스트트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 내 꿈을 사거나 초기 현금흐름보다 ${won(META.fastGoal)} 이상 늘리면 승리`],

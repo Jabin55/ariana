@@ -157,6 +157,7 @@ def test_dream_options_match_fast_track_tiles():
     assert len(D.FAST_BOARD) == 38
     assert set(dream_tiles) == dreams.keys()
     assert all(dream["cost"] > 0 and any("가" <= c <= "힣" for c in dream["name"]) for dream in D.DREAMS)
+    assert all(dream["description"].strip() for dream in D.DREAMS)
     assert dreams["spa_trip"] == 21_000 and dreams["ocean"] == 35_000
     assert dreams["children_hospital"] == 70_000 and dreams["basketball_team"] == 38_500_000
 
