@@ -201,12 +201,9 @@ function positionJobShuffle() {
   const centerY = (deck.clientHeight - cards[0].offsetHeight) / 2;
   cards.forEach((card, index) => {
     const { x, y } = positions[index];
-    const target = positions[(cards.length - 1 - index + Math.floor(cards.length / 2)) % cards.length];
     card.style.setProperty("--job-stack-x", `${centerX - x + (index % 4 - 1.5) * 7}px`);
     card.style.setProperty("--job-stack-y", `${centerY - y + (index % 3 - 1) * 6}px`);
     card.style.setProperty("--job-stack-turn", `${(index - (cards.length - 1) / 2) * 4}deg`);
-    card.style.setProperty("--job-target-x", `${target.x - x}px`);
-    card.style.setProperty("--job-target-y", `${target.y - y}px`);
   });
 }
 window.addEventListener("resize", positionJobShuffle);
@@ -809,32 +806,40 @@ function statement(m) {
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
     h("div", { class: "section section-title" }, "손익계산서 (한 달)"),
-    h("table", {},
-      h("tr", {}, h("td", {}, "월급"), h("td", {}, won(m.salary))),
-      h("tr", {}, h("td", {}, "불로소득"), h("td", { class: cls(k.passive) }, won(k.passive))),
-      assetRows,
-      h("tr", { class: "total" }, h("td", {}, "총수입"), h("td", {}, won(k.income))),
-      h("tr", {}, h("td", {}, "세금"), h("td", {}, won(m.tax))),
-      h("tr", {}, h("td", {}, "생활비"), h("td", {}, won(m.living))),
-      m.children > 0 && h("tr", {}, h("td", {}, `양육비 (자녀 ${m.children}명 × ${won(m.childCost)})`), h("td", {}, won(m.children * m.childCost))),
-      loanRows.length > 0 && h("tr", {}, h("td", {}, "대출 상환"), h("td", {}, won(Object.values(m.loans).reduce((s, l) => s + l.pay, 0)))),
-      loanRows,
-      m.bankLoan > 0 && h("tr", {}, h("td", {}, "은행 대출 이자"), h("td", {}, won(k.bankInterest))),
-      h("tr", { class: "total" }, h("td", {}, "총지출"), h("td", {}, won(k.expenses))),
+    h("div", { class: "fs-cols" },
+      h("table", { class: "fs-col", "aria-label": "수입" },
+        h("tr", {}, h("td", {}, "월급"), h("td", {}, won(m.salary))),
+        h("tr", {}, h("td", {}, "불로소득"), h("td", { class: cls(k.passive) }, won(k.passive))),
+        assetRows,
+        h("tr", { class: "total" }, h("td", {}, "총수입"), h("td", {}, won(k.income))),
+      ),
+      h("table", { class: "fs-col", "aria-label": "지출" },
+        h("tr", {}, h("td", {}, "세금"), h("td", {}, won(m.tax))),
+        h("tr", {}, h("td", {}, "생활비"), h("td", {}, won(m.living))),
+        m.children > 0 && h("tr", {}, h("td", {}, `양육비 (자녀 ${m.children}명 × ${won(m.childCost)})`), h("td", {}, won(m.children * m.childCost))),
+        loanRows.length > 0 && h("tr", {}, h("td", {}, "대출 상환"), h("td", {}, won(Object.values(m.loans).reduce((s, l) => s + l.pay, 0)))),
+        loanRows,
+        m.bankLoan > 0 && h("tr", {}, h("td", {}, "은행 대출 이자"), h("td", {}, won(k.bankInterest))),
+        h("tr", { class: "total" }, h("td", {}, "총지출"), h("td", {}, won(k.expenses))),
+      ),
     ),
     h("div", { class: "section section-title" }, "대차대조표"),
-    h("table", {},
-      h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "자산"))),
-      Object.entries(m.stocks || {}).map(([sym, n]) => h("tr", { class: "sub" }, h("td", {}, META.stocks[sym]), h("td", {}, `${n.toLocaleString()}주`))),
-      (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", {}, `산 값 ${won(a.cost)}`))),
-      !Object.keys(m.stocks || {}).length && !(m.assets || []).length && h("tr", { class: "sub" }, h("td", { colspan: 2 }, "아직 자산이 없어요")),
-      h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "부채"))),
-      Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" },
-        h("td", {}, META.loanNames[key], " ",
-          h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "다 갚기")),
-        h("td", {}, won(l.debt)))),
-      (m.assets || []).filter((a) => a.mortgage > 0).map((a) => h("tr", { class: "sub" }, h("td", {}, `${a.name} 대출`), h("td", {}, won(a.mortgage)))),
-      h("tr", { class: "sub" }, h("td", {}, "은행 대출"), h("td", {}, won(m.bankLoan))),
+    h("div", { class: "fs-cols" },
+      h("table", { class: "fs-col", "aria-label": "자산" },
+        h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "자산"))),
+        Object.entries(m.stocks || {}).map(([sym, n]) => h("tr", { class: "sub" }, h("td", {}, META.stocks[sym]), h("td", {}, `${n.toLocaleString()}주`))),
+        (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", {}, `산 값 ${won(a.cost)}`))),
+        !Object.keys(m.stocks || {}).length && !(m.assets || []).length && h("tr", { class: "sub" }, h("td", { colspan: 2 }, "아직 자산이 없어요")),
+      ),
+      h("table", { class: "fs-col", "aria-label": "부채" },
+        h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "부채"))),
+        Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" },
+          h("td", {}, META.loanNames[key], " ",
+            h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "다 갚기")),
+          h("td", {}, won(l.debt)))),
+        (m.assets || []).filter((a) => a.mortgage > 0).map((a) => h("tr", { class: "sub" }, h("td", {}, `${a.name} 대출`), h("td", {}, won(a.mortgage)))),
+        h("tr", { class: "sub" }, h("td", {}, "은행 대출"), h("td", {}, won(m.bankLoan))),
+      ),
     ),
   );
 }
@@ -843,7 +848,7 @@ function bankView(m) {
   const unit = META.bankUnit;
   return h("section", { class: "panel", "aria-labelledby": "bank-heading" },
     h("h3", { id: "bank-heading" }, "은행"),
-    h("p", { class: "muted small" }, `${won(unit)} 단위, ${won(unit)}당 월 이자 ${won(META.bankRate)}. 현금이 모자라면 자동으로 빌려요.`),
+    h("p", { class: "muted small" }, `${won(unit)} 단위. 월 이자 ${Math.round(META.bankRate / unit * 100)}%`),
     h("div", { class: "row" },
       input("bankAmt", { type: "number", min: unit, step: unit, placeholder: String(unit), "aria-label": "대출·상환 금액 (만원)", style: { width: "120px" } }),
       h("button", { class: "btn", onclick: () => send("borrow", { amount: Number(inputs.bankAmt || unit) }) }, "빌리기"),

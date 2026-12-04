@@ -203,14 +203,11 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   18%, 100% { transform: rotateY(180deg); }
 }
 @keyframes job-shuffle {
-  0%, 20% { transform: none; }
+  0%, 20% { transform: none; animation-timing-function: ease-in-out; }
   43%, 71% { transform: translate(var(--job-stack-x), var(--job-stack-y)) rotate(var(--job-stack-turn)) scale(.88); }
-  96%, 100% { transform: translate(var(--job-target-x), var(--job-target-y)); }
+  96%, 100% { transform: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .job-deck.shuffle .job-card,
-  .job-deck.shuffle .job-card-inner { animation-timing-function: steps(1, end); }
-}
+/* 컴퓨터의 '동작 줄이기' 설정과 관계없이 섞는 모습이 보이도록 일부러 줄이지 않는다. */
 .job-face {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 7px;
   border-radius: 10px; backface-visibility: hidden; font-weight: 700; overflow-wrap: anywhere;
@@ -244,7 +241,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .game {
   --game-gap: clamp(8px, 1vw, 16px);
   display: grid;
-  grid-template-columns: clamp(174px, 16vw, 248px) minmax(0, 1fr) clamp(270px, 23vw, 380px);
+  grid-template-columns: clamp(174px, 16vw, 248px) minmax(0, 1fr) clamp(310px, 31vw, 460px);
   grid-template-areas: "players board side";
   gap: var(--game-gap); padding: var(--game-gap); align-items: start;
 }
@@ -461,6 +458,17 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .fs tr.sub td:first-child { padding-left: 12px; color: var(--muted); }
 .fs .section { font-size: 12px; font-weight: 700; color: var(--muted); margin: 12px 0 4px; letter-spacing: .5px; }
 .fs .section.section-title { font-size: 1.17em; letter-spacing: 0; margin: 16px 0 6px; }
+.fs-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-items: start; }
+.fs-cols .fs-col { min-width: 0; }
+.fs-cols td:first-child { word-break: keep-all; overflow-wrap: break-word; }
+.fs-cols td[colspan] { text-align: left; }
+.fs-cols td:last-child { white-space: normal; word-break: keep-all; padding-left: 6px; }
+.fs-cols table { table-layout: auto; width: 100%; }
+.fs-cols .btn.tiny { margin-top: 2px; white-space: nowrap; }
+@media (max-width: 520px) {
+  .fs-cols { grid-template-columns: minmax(0, 1fr); }
+  .fs-cols .fs-col + .fs-col { margin-top: 10px; }
+}
 .bigcash { font-size: 26px; font-weight: 800; }
 .progress { height: 12px; border-radius: 999px; background: #eee9df; overflow: hidden; }
 .progress > div { height: 100%; background: linear-gradient(90deg, #22c55e, #16a34a); border-radius: inherit; transition: width .4s; }
