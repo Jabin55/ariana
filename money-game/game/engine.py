@@ -516,6 +516,17 @@ class Room:
                                      "question": question, "how": how, "hint": hint, "formula": formula, "hide": hide}
         self.calc_feedback.pop(p["id"], None)
 
+    def _ask_cash(self, p, cash_before, loan_before, amount, what, kind, question):
+        """직접 계산 모드: 돈을 낸 뒤 남는 현금을 묻는다 (모자라 자동으로 빌린 은행 대출금도 더한다)."""
+        loan = p["bankLoan"] - loan_before
+        formula = f"현금 {won(cash_before)} − {kind} {won(amount)}" + (
+            f" + 은행 대출 {won(loan)}" if loan else "") + f" = {won(p['cash'])}"
+        self._ask(p, "cash", "현금", p["cash"], question,
+                  f"지금까지의 현금에서 {what} {won(amount)}을 빼요."
+                  + (f" 현금이 모자라 은행에서 {won(loan)}을 자동으로 빌렸어요." if loan else ""),
+                  f"{kind} 전 현금에서 낸 돈을 빼 보세요." + (" 자동으로 빌린 은행 대출금도 더해요." if loan else ""),
+                  formula, ["cash"])
+
     def _a_claim_payday(self, p, a, is_host):
         self._need_turn(p)
         if not self.payday or p["track"] != "rat":
@@ -630,6 +641,7 @@ class Room:
             c["bought"] = True
             self.phase = "dealDone"
         elif c["type"] == "asset":
+            cash_before, loan_before = p["cash"], p["bankLoan"]
             self._pay(p, c["down"], "계약금")
             asset = {"id": self._next_asset, "kind": c["kind"], "name": c["name"], "cost": c["cost"],
                      "mortgage": c["cost"] - c["down"], "cf": c["cf"]}
@@ -644,6 +656,10 @@ class Room:
                           "손익계산서 자산 목록의 월 현금흐름을 모두 더해 보세요.",
                           f"기존 불로소득 {won(after - c['cf'])} + 새 자산 {won(c['cf'])} = {won(after)}",
                           ["passive", "income"])
+            elif self._manual(p) and c["down"]:
+                # 금·땅처럼 현금흐름이 없는 자산: 낸 돈만큼 현금이 줄어드는 것을 계산
+                self._ask_cash(p, cash_before, loan_before, c["down"], c["name"], "구입",
+                               f"{c['name']}을(를) 샀어요! 이제 현금은 얼마일까요?")
             self.card = None
             self.phase = "end"
         else:
@@ -752,15 +768,8 @@ class Room:
             self._pay(p, cost, card["name"])
             self._log(f"{p['name']} 님 소비: {card['name']} {won(cost)}.", "bad")
             if self._manual(p):
-                loan = p["bankLoan"] - loan_before
-                formula = f"현금 {won(cash_before)} − 소비 {won(cost)}" + (
-                    f" + 은행 대출 {won(loan)}" if loan else "") + f" = {won(p['cash'])}"
-                self._ask(p, "cash", "현금", p["cash"],
-                          "소비하고 나면 현금은 얼마일까요?",
-                          f"지금까지의 현금에서 {card['name']} {won(cost)}을 빼요."
-                          + (f" 현금이 모자라 은행에서 {won(loan)}을 자동으로 빌렸어요." if loan else ""),
-                          "소비 전 현금에서 소비 금액을 빼 보세요." + (" 자동으로 빌린 은행 대출금도 더해요." if loan else ""),
-                          formula, ["cash"])
+                self._ask_cash(p, cash_before, loan_before, cost, card["name"], "소비",
+                               "소비하고 나면 현금은 얼마일까요?")
         else:
             self._log(f"{p['name']} 님은 자녀가 없어 '{card['name']}' 지출이 없어요.")
         self.phase = "end"

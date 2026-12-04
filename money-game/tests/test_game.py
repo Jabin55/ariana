@@ -996,3 +996,17 @@ def test_manual_calc_repaying_debt_asks_new_total_expenses_even_off_turn():
     assert other["id"] in room.calc_checks
     room.act(other["id"], {"type": "answerCalc", "answer": total_expenses(other)})
     assert other["id"] not in room.calc_checks
+
+
+def test_manual_calc_buying_gold_asks_cash_left():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    p = room.current
+    p["cash"] = 1000
+    room.phase = "deal"
+    room.card = {"type": "asset", "kind": "gold", "name": "금 10돈", "cost": 300, "down": 300, "cf": 0}
+    room.act(p["id"], {"type": "buy"})
+    check = room.state()["calcChecks"][p["id"]]
+    assert check["key"] == "cash" and "금 10돈" in check["question"]
+    room.act(p["id"], {"type": "answerCalc", "answer": 700})
+    assert p["id"] not in room.calc_checks and p["cash"] == 700
