@@ -503,13 +503,15 @@ class Room:
         check = self.calc_check
         if not check or check["player"] != p["id"]:
             raise GameError("지금 풀 계산 문제가 없어요.")
-        if not self._answer_ok(p, check["key"], a, check["answer"],
-                               "손익계산서 자산 목록의 월 현금흐름을 모두 더해 보세요.",
-                               f"기존 불로소득 {won(check['before'])} + 새 자산 {won(check['gain'])} = {won(check['answer'])}"):
+        if not self._answer_ok(p, check["key"], a, check["answer"], check["hint"], check["formula"]):
             return
         self.calc_check = None
-        self._log(f"{p['name']} 님이 계산했어요: 불로소득 {won(check['before'])} + {won(check['gain'])}"
-                  f" = {won(check['answer'])}", "pay")
+        self._log(f"{p['name']} 님이 계산했어요: {check['label']} {check['formula']}", "pay")
+
+    def _ask(self, p, key, label, answer, question, how, hint, formula, hide):
+        """직접 계산 모드에서 이번 차례에 풀 계산 문제를 낸다. hide: 푸는 동안 화면에서 감출 숫자"""
+        self.calc_check = {"player": p["id"], "key": key, "label": label, "answer": answer, "question": question,
+                           "how": how, "hint": hint, "formula": formula, "hide": hide}
 
     def _a_claim_payday(self, p, a, is_host):
         self._need_turn(p)
@@ -527,6 +529,7 @@ class Room:
                 return
         before = p["cash"]
         self.payday = None
+        p["knownCashflow"] = monthly_cashflow(p)  # 직접 계산 모드: 한 번 계산한 값은 바뀌기 전까지 재무제표에 보여 준다
         p["cash"] += amount
         times = f" × {count}번" if count > 1 else ""
         self._log(f"{p['name']} 님 월급날: 총수입 {won(total_income(p))} − 총지출 {won(total_expenses(p))}"
@@ -632,8 +635,12 @@ class Room:
             self._log(f"{p['name']} 님이 {c['name']}을(를) 샀어요! 불로소득 월 {won(c['cf'])}.", "buy")
             if self._manual(p) and c["cf"]:
                 after = passive_income(p)
-                self.calc_check = {"player": p["id"], "key": "passive", "label": "불로소득",
-                                   "before": after - c["cf"], "gain": c["cf"], "answer": after}
+                self._ask(p, "passive", "불로소득", after,
+                          "자산을 샀어요! 이제 한 달 불로소득은 얼마일까요?",
+                          f"손익계산서 자산 목록의 월 현금흐름을 모두 더해요. (새 자산 +{won(c['cf'])})",
+                          "손익계산서 자산 목록의 월 현금흐름을 모두 더해 보세요.",
+                          f"기존 불로소득 {won(after - c['cf'])} + 새 자산 {won(c['cf'])} = {won(after)}",
+                          ["passive", "income"])
             self.card = None
             self.phase = "end"
         else:
@@ -738,8 +745,19 @@ class Room:
         card["paid"] = cost
         self.card = card
         if cost:
+            cash_before, loan_before = p["cash"], p["bankLoan"]
             self._pay(p, cost, card["name"])
             self._log(f"{p['name']} 님 소비: {card['name']} {won(cost)}.", "bad")
+            if self._manual(p):
+                loan = p["bankLoan"] - loan_before
+                formula = f"현금 {won(cash_before)} − 소비 {won(cost)}" + (
+                    f" + 은행 대출 {won(loan)}" if loan else "") + f" = {won(p['cash'])}"
+                self._ask(p, "cash", "현금", p["cash"],
+                          "소비하고 나면 현금은 얼마일까요?",
+                          f"지금까지의 현금에서 {card['name']} {won(cost)}을 빼요."
+                          + (f" 현금이 모자라 은행에서 {won(loan)}을 자동으로 빌렸어요." if loan else ""),
+                          "소비 전 현금에서 소비 금액을 빼 보세요." + (" 자동으로 빌린 은행 대출금도 더해요." if loan else ""),
+                          formula, ["cash"])
         else:
             self._log(f"{p['name']} 님은 자녀가 없어 '{card['name']}' 지출이 없어요.")
         self.phase = "end"
@@ -1074,7 +1092,8 @@ class Room:
             # 직접 계산 모드: 답(금액)은 보내지 않는다
             "paused": self.paused,
             "paydayCount": self.payday["count"] if self.payday else 0,
-            "calcCheck": {k: self.calc_check[k] for k in ("player", "key", "label", "gain")} if self.calc_check else None,
+            "calcCheck": {k: self.calc_check[k] for k in ("player", "key", "label", "question", "how", "hide")}
+            if self.calc_check else None,
             "calcFeedback": {k: v for k, v in self.calc_feedback.items() if k != "answer"} if self.calc_feedback else None,
             "version": self.version,
         }

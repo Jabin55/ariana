@@ -938,3 +938,42 @@ def test_pause_freezes_stock_sale_timer():
     assert 9 < left <= 10 and room.stock_sale_remaining() == left
     room.act(room.host_id, {"type": "resume"})
     assert 9 < room.stock_sale_remaining() <= 10
+
+
+def test_manual_calc_spend_card_asks_cash_left():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    p = room.current
+    p["cash"] = 500
+    room.decks["spend"].draw = lambda: {"type": "spend", "name": "새 운동화", "cost": 30}
+    room._spend(p)
+    check = room.state()["calcCheck"]
+    assert check["key"] == "cash" and check["hide"] == ["cash"] and "answer" not in check
+    with pytest.raises(GameError):
+        room.act(p["id"], {"type": "endTurn"})
+    room.act(p["id"], {"type": "answerCalc", "answer": 480})
+    assert room.calc_check  # 틀림
+    room.act(p["id"], {"type": "answerCalc", "answer": 470})
+    assert room.calc_check is None
+    room.act(p["id"], {"type": "endTurn"})
+
+
+def test_manual_calc_spend_card_with_auto_loan_counts_the_loan():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    p = room.current
+    p["cash"] = 10
+    room.decks["spend"].draw = lambda: {"type": "spend", "name": "가전제품", "cost": 100}
+    room._spend(p)
+    assert p["bankLoan"] > 0 and room.calc_check["answer"] == p["cash"]
+    assert "은행 대출" in room.calc_check["formula"]
+
+
+def test_manual_calc_remembers_payday_cashflow_until_it_changes():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    p = room.current
+    room.payday = {"count": 1, "amount": monthly_cashflow(p)}
+    assert p.get("knownCashflow") is None
+    room.act(p["id"], {"type": "claimPayday", "answer": monthly_cashflow(p)})
+    assert p["knownCashflow"] == monthly_cashflow(p)
