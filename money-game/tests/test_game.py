@@ -846,3 +846,18 @@ def test_spectator_host_can_watch_npcs_only_game():
         movers.add(move[0])
         room.act(*move)
     assert room.status == "playing" and len(movers) == 4
+
+
+def test_fast_track_ledger_records_cash_and_free_cashflow():
+    import server
+
+    with TestClient(server.app) as client:
+        me = client.post("/api/rooms/fast-preview", json={}).json()
+        room = server.rooms[me["code"]]
+        player = room.get(me["playerId"])
+        before = room._ledger_snapshot()
+        player["cash"] += 1_000
+        player["fast"]["cf"] += 500
+        room._record_ledger(before, room.log_count)
+        last = player["ledger"][-1]
+        assert {c["key"]: c["delta"] for c in last["changes"]} == {"cash": 1_000, "fastcf": 500}

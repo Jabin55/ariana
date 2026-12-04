@@ -896,18 +896,27 @@ function figure(key, text, className = "") {
   return h("td", { class: className + (delta != null ? " flash" : "") },
     delta != null && delta !== 0 && h("span", { class: "delta " + cls(delta) }, signed(delta)), text);
 }
+// 요약 칸(현금 등): 바뀐 양은 원래 숫자 왼쪽에
+function summaryItem(key, label, text, ddClass = "") {
+  const delta = flashOf(key);
+  return h("div", { class: delta != null ? "flash" : "" }, h("dt", {}, label),
+    h("dd", { class: "num " + ddClass }, delta ? h("span", { class: "delta" }, signed(delta)) : null, text));
+}
 function ledgerPanel(m) {
-  const entries = (m.ledger || []).slice().reverse();
   return h("section", { class: "panel fs ledger", "aria-labelledby": "ledger-heading" },
     h("h3", { id: "ledger-heading" }, "거래 기록", h("span", { class: "muted small" }, "최근 것이 위")),
-    entries.length ? h("ol", { class: "ledger-list" }, entries.map((e) => h("li", {},
+    ledgerList(m));
+}
+function ledgerList(m, limit = LEDGER_SHOW) {
+  const entries = (m.ledger || []).slice(-limit).reverse();
+  return entries.length ? h("ol", { class: "ledger-list" }, entries.map((e) => h("li", {},
       h("div", { class: "ledger-title" }, h("b", {}, `${e.n}. `), e.title),
       h("div", { class: "ledger-changes" }, e.changes.map((c) =>
         h("span", { class: "chip " + (c.key === "expenses" || c.key === "debt" ? cls(-c.delta) : cls(c.delta)) },
           `${c.label} ${signed(c.delta)} → ${won(c.after)}`))),
-    ))) : h("p", { class: "muted small" }, "아직 돈이 오간 기록이 없어요."),
-  );
+    ))) : h("p", { class: "muted small" }, "아직 돈이 오간 기록이 없어요.");
 }
+const LEDGER_SHOW = 40;
 // 사기 전에: 사면 재무제표가 어떻게 바뀌는지 미리 보여 준다.
 function buyPreview(m, pay, cfGain, debtGain, what) {
   const k = m.calc;
@@ -938,10 +947,8 @@ function statement(m) {
     h("h3", {}, spectating() ? `${m.name} 님 재무제표` : "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
     // 현금과 월급날 받는 돈을 표의 한 행에 나란히 보여 준다. 가운데 세로선이 정확히 반(50:50)에 온다.
     h("dl", { class: "fs-summary" },
-      h("div", { class: flashOf("cash") != null ? "flash" : "" }, h("dt", {}, "현금"), h("dd", { class: "num" },
-        flashOf("cash") ? h("span", { class: "delta" }, signed(flashOf("cash"))) : null, won(m.cash))),
-      h("div", { class: flashOf("cashflow") != null ? "flash" : "" }, h("dt", {}, "월급날 받는 돈"), h("dd", { class: "num " + cls(k.cashflow) }, 
-        flashOf("cashflow") ? h("span", { class: "delta" }, signed(flashOf("cashflow"))) : null, signed(k.cashflow)))),
+      summaryItem("cash", "현금", won(m.cash)),
+      summaryItem("cashflow", "월급날 받는 돈", signed(k.cashflow), cls(k.cashflow))),
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
   );
@@ -1011,8 +1018,8 @@ function fastStatement(m) {
     h("h3", {}, "패스트트랙", h("span", { class: "badge fast" }, "탈출 성공")),
     // 쳇바퀴 재무제표와 같이 현금과 자유 현금흐름을 표의 한 행에 50:50으로 나란히 보여 준다.
     h("dl", { class: "fs-summary" },
-      h("div", {}, h("dt", {}, "현금"), h("dd", { class: "num" }, won(m.cash))),
-      h("div", {}, h("dt", {}, "자유 현금흐름"), h("dd", { class: "num pos" }, won(f.cf)))),
+      summaryItem("cash", "현금", won(m.cash)),
+      summaryItem("fastcf", "자유 현금흐름", won(f.cf), "pos")),
     h("div", { class: "section" }, `현금흐름 승리: 초기 수입에서 ${won(META.fastGoal)} 이상 늘리기`),
     h("table", {}, h("tbody", {},
       h("tr", {}, h("td", {}, "초기 패스트트랙 수입"), h("td", {}, won(f.start))),
@@ -1029,6 +1036,8 @@ function fastStatement(m) {
       h("tbody", {}, f.invests.map(({ name, gain, total }) =>
         h("tr", {}, h("td", {}, name), h("td", {}, signed(gain)), h("td", {}, won(total))))),
     ) : h("p", { class: "muted small" }, "아직 없어요"),
+    h("div", { class: "section" }, "거래 기록 (최근 것이 위)"),
+    ledgerList(m, 6),
   );
 }
 

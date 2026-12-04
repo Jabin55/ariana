@@ -83,11 +83,20 @@ LEDGER_FIGURES = (
     ("cashflow", "월급날 받는 돈", monthly_cashflow),
     ("debt", "부채", total_debt),
 )
+# 패스트트랙에서는 현금과 자유 현금흐름의 변화를 기록한다.
+FAST_LEDGER_FIGURES = (
+    ("cash", "현금", lambda p: p["cash"]),
+    ("fastcf", "자유 현금흐름", lambda p: p["fast"]["cf"]),
+)
 LEDGER_MAX = 40
 
 
+def ledger_table(p):
+    return FAST_LEDGER_FIGURES if p.get("track") == "fast" and p.get("fast") else LEDGER_FIGURES
+
+
 def ledger_figures(p) -> dict:
-    return {key: fn(p) for key, _, fn in LEDGER_FIGURES}
+    return {key: fn(p) for key, _, fn in ledger_table(p)}
 
 
 # 관전 화면(플레이하지 않는 방장)이 할 수 있는 행동
@@ -330,20 +339,20 @@ class Room:
     def _ledger_snapshot(self):
         if self.status != "playing":
             return {}
-        return {q["id"]: ledger_figures(q) for q in self.players if q.get("track") == "rat"}
+        return {q["id"]: (q.get("track"), ledger_figures(q)) for q in self.players if "salary" in q}
 
     def _record_ledger(self, before, log_start):
         added = self.log_count - log_start
         new_logs = [entry["t"] for entry in self.log[len(self.log) - added:]] if added else []
         for q in self.players:
-            old = before.get(q["id"])
-            if old is None or "salary" not in q:
+            if q["id"] not in before or "salary" not in q:
                 continue
-            now = ledger_figures(q) if q.get("track") == "rat" else None
-            if now is None:  # 쳇바퀴 탈출
+            track, old = before[q["id"]]
+            if q.get("track") != track:  # 쳇바퀴 탈출 순간은 기록하지 않는다
                 continue
+            now = ledger_figures(q)
             changes = [{"key": key, "label": label, "delta": now[key] - old[key], "after": now[key]}
-                       for key, label, _ in LEDGER_FIGURES if now[key] != old[key]]
+                       for key, label, _ in ledger_table(q) if now[key] != old[key]]
             if not changes:
                 continue
             mine = [t for t in new_logs if q["name"] + " 님" in t and "칸 움직여" not in t]
