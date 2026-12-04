@@ -243,9 +243,11 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
     grid-template-columns: minmax(150px, 23vw) minmax(0, 1fr);
     grid-template-areas: "players board" "players side";
   }
+  .game-fast { grid-template-areas: "players board"; }
 }
 @media (max-width: 620px) {
   .game { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "players" "side"; }
+  .game-fast { grid-template-areas: "board" "players"; }
 }
 
 .track-panel {
@@ -385,13 +387,13 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   }
   .track-fast .space { grid-row: var(--tile-row); grid-column: var(--tile-col); }
 }
-/* 패스트트랙 재무 칸은 넓은 화면에서만 보드 안(주사위 아래)에 보이고, 그때는 오른쪽 칸을 비운다. */
+/* 패스트트랙 재무 칸은 화면 폭과 관계없이 보드 가운데 공간 안에 두고, 따로 있던 재무 칸은 감춘다. */
 .hub-statement { display: none; min-width: 0; }
 .hub-statement .fs { box-shadow: none; }
+.game-fast .side { display: none; }
+.game-fast .hub-statement { display: block; }
 @media (min-width: 891px) {
   .game-fast { grid-template-columns: clamp(160px, 12.5vw, 220px) minmax(0, 1fr); grid-template-areas: "players board"; }
-  .game-fast .side { display: none; }
-  .game-fast .hub-statement { display: block; }
 }
 @container (min-width: 40rem) {
   /* 가운데 공간을 보드 칸 격자 안에 넣어, 내용이 길어지면 보드도 함께 길어지게 한다. */
@@ -601,4 +603,12 @@ dialog li { margin-bottom: 6px; }
   .fs-summary > div + div { border-left: 0; border-top: 1px solid var(--line); }
   .fs-summary dd { font-size: 16px; }
   .fs table:not(.fs-col) td:first-child { word-break: keep-all; overflow-wrap: anywhere; padding-right: 6px; }
+}
+/* 아주 좁을 때(휴대폰의 패스트트랙 가운데 공간): 항목 이름 아래에 금액을 둔다. */
+@container (max-width: 13rem) {
+  .fs table:not(.fs-col) tr { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .fs table:not(.fs-col) td { display: block; padding: 3px 0 0; }
+  .fs table:not(.fs-col) td:first-child { padding: 5px 0 0; }
+  .fs table:not(.fs-col) td:last-child { text-align: right; padding-bottom: 5px; }
+  .fs-summary dd { font-size: 14px; }
 }
