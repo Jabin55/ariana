@@ -693,10 +693,11 @@ function boardView(m, myTurn) {
           id: "board-activity", class: "center", tabindex: 0, "aria-label": "카드와 차례 진행",
           "data-activity-key": [S.code, S.turn, S.rollId, S.phase].join(":"),
         }, centerView(myTurn)),
-        // 패스트트랙 거래 기록은 주사위·진행 칸 바로 아래에
+        fast && h("div", { class: "hub-statement" }, fastStatement(m)),
+        // 패스트트랙 거래 기록: 넓은 화면에서는 주사위·진행 칸 바로 아래(CSS 격자로 배치),
+        // 세로로 쌓이는 좁은 화면에서는 맨 아래
         fast && h("section", { class: "panel fs hub-ledger", "aria-labelledby": "fast-ledger-heading" },
           h("h3", { id: "fast-ledger-heading" }, "거래 기록"), ledgerList(m, 6)),
-        fast && h("div", { class: "hub-statement" }, fastStatement(m)),
       ),
       h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
         tiles.map(({ type, label, sub }, i) => {
