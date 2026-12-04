@@ -214,6 +214,17 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 }
 .track-hub strong { font-size: clamp(17px, 4cqi, 30px); line-height: 1.2; }
 .track-fast .track-hub { border-color: #b5a1cf80; background: #241b34; }
+.track-decks {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%;
+  gap: clamp(4px, 1cqi, 10px); margin-top: 6px;
+}
+.track-decks .deck-button {
+  min-height: 44px; padding: 6px 3px; border-color: #a8c2b4; border-radius: 8px;
+  background: #f6faf7; color: #17372f; font-size: clamp(.875rem, 2.5cqi, 1.1rem);
+  line-height: 1.2; text-align: center;
+}
+.track-decks .deck-button:hover { background: #e2eee7; }
+.track-decks .deck-button:focus-visible { outline: 2px solid #f9df88; outline-offset: 2px; }
 .space {
   grid-row: var(--compact-row); grid-column: var(--compact-col);
   min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -257,7 +268,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
     content: ""; position: absolute; inset: 3%; border: 22px solid #2f594d; border-radius: 50%;
     box-shadow: inset 0 0 0 2px #78a995, 0 0 0 2px #78a995;
   }
-  .track-rat .track-hub { border-radius: 50%; aspect-ratio: 1; }
+  .track-rat .track-hub { border-radius: 50%; aspect-ratio: 1; padding-inline: clamp(12px, 4cqi, 34px); }
   .track-rat .track-spaces { display: block; }
   .track-rat .space {
     position: absolute; left: var(--tile-x); top: var(--tile-y); transform: translate(-50%, -50%);

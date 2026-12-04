@@ -40,8 +40,9 @@ def play_turn(room, rng):
             room.act(pid, {"type": "claimPayday"})
         elif ph == "roll":
             room.act(pid, {"type": "roll", "dice": 2 if p["charityTurns"] > 0 and rng.random() < .5 else 1})
-        elif ph == "chooseDeal":
-            room.act(pid, {"type": "chooseDeal", "size": rng.choice(["small", "small", "big"])})
+        elif ph == "drawCard":
+            decks = D.RAT_CARD_DECKS[D.RAT_BOARD[p["pos"]]]
+            room.act(pid, {"type": "drawCard", "deck": rng.choice(decks), "rollId": room.roll_id})
         elif ph == "deal":
             c = room.card
             if rng.random() < .7:
@@ -197,6 +198,8 @@ def test_multiple_paydays_can_fund_landing_expenses_before_automatic_borrowing()
     room.decks["spend"].pile = [{"name": "지출", "cost": amount}]
     room.act(player["id"], {"type": "roll", "dice": 2})
     assert room.payday == {"count": 2, "amount": amount}
+    assert room.phase == "drawCard" and room.card is None and player["cash"] == 0
+    room.act(player["id"], {"type": "drawCard", "deck": "spend"})
     assert room.phase == "end" and room.card["paid"] == amount
     assert player["cash"] == -amount and player["bankLoan"] == 0
     room.act(player["id"], {"type": "claimPayday"})
@@ -212,6 +215,7 @@ def test_ending_turn_without_collecting_still_applies_the_landing_expense():
     room.rng.randint = lambda a, b: 3
     room.decks["spend"].pile = [{"name": "지출", "cost": 10}]
     room.act(player["id"], {"type": "roll"})
+    room.act(player["id"], {"type": "drawCard", "deck": "spend"})
     assert room.phase == "end" and room.payday
     assert player["cash"] == -10 and player["bankLoan"] == 0
     room.act(player["id"], {"type": "endTurn"})
@@ -226,10 +230,60 @@ def test_market_opens_normally_with_an_unclaimed_payday():
     room.rng.randint = lambda a, b: 3
     room.decks["market"].pile = [{"type": "offer", "text": "매수 제안"}]
     room.act(player["id"], {"type": "roll"})
+    assert room.phase == "drawCard" and room.card is None
+    room.act(player["id"], {"type": "drawCard", "deck": "market"})
     assert room.phase == "market" and room.payday
     assert room.card["type"] == "offer"
     room.act(player["id"], {"type": "claimPayday"})
     assert room.phase == "market" and room.payday is None
+
+
+@pytest.mark.parametrize("landing,deck,new_phase", [
+    (1, "small", "deal"), (1, "big", "deal"), (2, "spend", "end"), (8, "market", "market"),
+])
+def test_rolling_waits_for_exactly_one_card_from_the_correct_deck(landing, deck, new_phase):
+    room = make_room(n=2)
+    actor, other = room.players
+    actor["pos"] = landing - 1
+    room.rng.randint = lambda a, b: 1
+    room.decks["small"].pile = [{"type": "stock", "symbol": "HB", "price": 5}]
+    room.decks["big"].pile = [dict(D.BIG_DEALS[0])]
+    room.decks["market"].pile = [{"type": "offer", "text": "시장 매수 제안"}]
+    room.decks["spend"].pile = [{"name": "지출", "cost": 10}]
+    cash = actor["cash"]
+    room.act(actor["id"], {"type": "roll"})
+    assert actor["pos"] == landing and room.card is None and room.phase == "drawCard"
+    assert actor["cash"] == cash
+    piles = {size: list(pile.pile) for size, pile in room.decks.items()}
+    with pytest.raises(GameError):
+        room.act(other["id"], {"type": "drawCard", "deck": deck})
+    with pytest.raises(GameError):
+        room.act(actor["id"], {"type": "drawCard", "deck": deck, "rollId": room.roll_id - 1})
+    wrong = "spend" if deck == "market" else "market"
+    with pytest.raises(GameError):
+        room.act(actor["id"], {"type": "drawCard", "deck": wrong})
+    with pytest.raises(GameError):
+        room.act(actor["id"], {"type": "endTurn"})
+    assert all(room.decks[size].pile == pile for size, pile in piles.items())
+
+    draw = {"type": "drawCard", "deck": deck, "rollId": room.roll_id}
+    room.act(actor["id"], draw)
+    assert room.phase == new_phase and room.card["deck"] == deck
+    assert actor["cash"] == cash - (10 if deck == "spend" else 0)
+    with pytest.raises(GameError):
+        room.act(actor["id"], draw)
+
+
+def test_host_advancing_an_absent_player_applies_their_expense():
+    room = make_room(n=2)
+    actor = room.current
+    actor["pos"] = 1
+    room.rng.randint = lambda a, b: 1
+    room.decks["spend"].pile = [{"name": "지출", "cost": 10}]
+    cash = actor["cash"]
+    room.act(actor["id"], {"type": "roll"})
+    room.act(room.host_id, {"type": "forceSkip"})
+    assert actor["cash"] == cash - 10 and room.current is not actor
 
 
 def test_negative_cashflow_is_paid_on_payday():
@@ -415,7 +469,8 @@ def test_stock_card_stays_open_until_other_connected_shareholders_respond():
     for player in room.players:
         player["stocks"]["HB"] = 100
     room.decks["small"].pile = [{"type": "stock", "symbol": "HB", "price": 5}]
-    room.phase = "chooseDeal"
+    buyer["pos"] = 1
+    room.phase = "drawCard"
     room.act(buyer["id"], {"type": "chooseDeal", "size": "small"})
     trade = room.state()["stockTrade"]
     action = {"tradeId": trade["id"]}
@@ -465,7 +520,7 @@ def test_npc_waits_for_stock_sale_response_or_timeout(monkeypatch, respond):
         room.decks["small"].pile = [{"type": "stock", "symbol": "HB", "price": 4}]
         with client.websocket_connect(f"/ws/{room.code}?token={host['token']}") as ws:
             phases = [ws.receive_json()["state"] for _ in range(4)]
-            assert [s["phase"] for s in phases] == ["roll", "chooseDeal", "deal", "dealDone"]
+            assert [s["phase"] for s in phases] == ["roll", "drawCard", "deal", "dealDone"]
             trade = phases[-1]["stockTrade"]
             assert trade["waiting"] == [host_id]
             cash_before = room.get(host_id)["cash"]
@@ -532,6 +587,7 @@ def test_large_room_can_join_deal_jobs_and_complete_a_turn():
     first = room.current["id"]
     room.rng.randint = lambda a, b: 2  # From the start to a mandatory spending tile.
     room.act(first, {"type": "roll"})
+    room.act(first, {"type": "drawCard", "deck": "spend"})
     room.act(first, {"type": "endTurn"})
     assert room.current["id"] != first and room.phase == "roll"
 
@@ -611,7 +667,7 @@ def test_server_advances_npc_turn_without_commands_from_the_host(monkeypatch):
             playing = ws.receive_json()["state"]
             assert playing["status"] == "playing" and playing["turn"] == npc["id"]
             rolled = ws.receive_json()["state"]
-            assert rolled["dice"] == [1] and rolled["phase"] == "chooseDeal"
+            assert rolled["dice"] == [1] and rolled["phase"] == "drawCard" and rolled["card"] is None
             for _ in range(6):
                 playing = ws.receive_json()["state"]
                 if playing["turn"] == host["playerId"]:

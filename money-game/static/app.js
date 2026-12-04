@@ -536,6 +536,16 @@ function boardTokens(players) {
   );
 }
 
+function boardDecks() {
+  const rollId = S.rollId;
+  const decks = [["market", "시장"], ["spend", "소비"], ["small", "작은 기회"], ["big", "큰 기회"]];
+  return h("div", { class: "track-decks", role: "group", "aria-label": "카드 더미" },
+    decks.map(([deck, label]) => h("button", {
+      id: `deck-${deck}`, type: "button", class: "btn deck-button", disabled: S.status !== "playing",
+      onclick: () => send("drawCard", { deck, rollId }),
+    }, label)));
+}
+
 function boardView(m) {
   const track = m.track || "rat";
   const fast = track === "fast";
@@ -559,6 +569,7 @@ function boardView(m) {
         h("span", {}, "내 위치"),
         h("strong", {}, tiles[m.pos].label),
         h("span", {}, `${m.pos + 1} / ${spaces.length}칸`),
+        !fast && boardDecks(),
       ),
       h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
         tiles.map(({ type, label, sub }, i) => {
@@ -702,13 +713,8 @@ function centerView(myTurn) {
         h("div", { class: "muted small" }, `기부 혜택이 ${m.charityTurns}번 남았어요.`));
       } else A.push(h("button", { class: "btn primary big", onclick: () => send("roll", { dice: 1 }) }, "🎲 주사위 굴리기"));
       break;
-    case "chooseDeal":
-      A.push(h("p", {}, "어떤 기회를 볼까요?"),
-        h("div", { class: "row" },
-          h("button", { class: "btn primary big", onclick: () => send("chooseDeal", { size: "small" }) }, "작은 기회"),
-          h("button", { class: "btn primary big", onclick: () => send("chooseDeal", { size: "big" }) }, "큰 기회")),
-        h("div", { class: "muted small" }, "작은 기회: 주식·원룸·토지·금·작은 사업 (계약금 2,000만원 이하) / 큰 기회: 건물·상가·가게 (계약금 1,200만~5,000만원, 현금흐름이 큼)"));
-      break;
+    case "drawCard":
+      return out;
     case "deal":
       if (c.type === "stock") {
         const q = Number(inputs.buyQty) || 0;

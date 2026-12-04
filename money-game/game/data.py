@@ -236,6 +236,7 @@ SPACE_NAMES = {
     "payday": "월급날", "deal": "기회", "spend": "소비", "charity": "기부",
     "market": "시장", "child": "아기 탄생", "jobloss": "실직",
 }
+RAT_CARD_DECKS = {"market": ("market",), "spend": ("spend",), "deal": ("small", "big")}
 
 # ── 패스트트랙 ──────────────────────────────────────────
 _FAST_EVENTS = [

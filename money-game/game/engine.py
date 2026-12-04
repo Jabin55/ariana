@@ -259,7 +259,7 @@ class Room:
             "setDream": self._a_set_dream, "setSettings": self._a_set_settings,
             "start": self._a_start, "kick": self._a_kick, "addNpc": self._a_add_npc,
             "pickJob": self._a_pick_job, "confirmJob": self._a_confirm_job,
-            "roll": self._a_roll, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
+            "roll": self._a_roll, "drawCard": self._a_draw_card, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
             "claimPayday": self._a_claim_payday,
             "pass": self._a_pass, "sellStock": self._a_sell_stock, "skipStockSale": self._a_skip_stock_sale,
             "sellAsset": self._a_sell_asset,
@@ -385,12 +385,8 @@ class Room:
     def _land_rat(self, p, space):
         if space == "payday":
             self.phase = "end"
-        elif space == "deal":
-            self.phase = "chooseDeal"
-        elif space == "market":
-            self._market(p)
-        elif space == "spend":
-            self._spend(p)
+        elif space in D.RAT_CARD_DECKS:
+            self.phase = "drawCard"
         elif space == "charity":
             self.phase = "charity"
         elif space == "child":
@@ -407,12 +403,28 @@ class Room:
             self._log(f"{p['name']} 님 실직! 한 달 지출 {won(exp)}을 내고 {D.JOBLOSS_SKIP}번 쉽니다.", "bad")
             self.phase = "end"
 
-    # 기회
+    # 쥐경주 카드
+    def _a_draw_card(self, p, a, is_host):
+        self._need_turn(p, "drawCard")
+        if a.get("rollId", self.roll_id) != self.roll_id:
+            raise GameError("차례가 바뀌었어요. 도착한 칸을 확인해 주세요.")
+        deck = a.get("deck")
+        if deck not in D.RAT_CARD_DECKS.get(D.RAT_BOARD[p["pos"]], ()):
+            raise GameError("도착한 칸에 맞는 카드 더미를 골라 주세요.")
+        if deck == "market":
+            self._market(p)
+        elif deck == "spend":
+            self._spend(p)
+        else:
+            self._draw_deal(p, deck)
+
     def _a_choose_deal(self, p, a, is_host):
-        self._need_turn(p, "chooseDeal")
         size = a.get("size")
         if size not in ("small", "big"):
             raise GameError("작은 기회와 큰 기회 중에 고르세요.")
+        self._a_draw_card(p, {**a, "deck": size}, is_host)
+
+    def _draw_deal(self, p, size):
         card = self.decks[size].draw()
         card["deck"] = size
         self.card = card
@@ -636,7 +648,7 @@ class Room:
         for p in self.players:
             if p.get("track") != "rat" or p["cash"] < 0:
                 continue
-            if p is self.current and self.stock_sale_remaining():
+            if p is self.current and (self.phase == "drawCard" or self.stock_sale_remaining()):
                 continue
             if passive_income(p) > total_expenses(p):
                 self.escape_order += 1
@@ -745,6 +757,13 @@ class Room:
         if self.status != "playing":
             raise GameError("게임 중이 아니에요.")
         self._need_stock_sale_responses()
+        if self.phase == "drawCard":
+            space = D.RAT_BOARD[self.current["pos"]]
+            if space == "market":
+                self._market(self.current)
+                return
+            if space == "spend":
+                self._spend(self.current)
         self._log(f"방장이 {self.current['name']} 님 차례를 넘겼어요.")
         self._next_turn()
 

@@ -44,8 +44,10 @@ def _turn_move(room: Room, player: dict) -> dict | None:
     match room.phase:
         case "roll":
             return {"type": "roll", "dice": 2 if player["charityTurns"] else 1}
-        case "chooseDeal":
-            return {"type": "chooseDeal", "size": "big" if cash >= 2_000 else "small"}
+        case "drawCard":
+            decks = D.RAT_CARD_DECKS[D.RAT_BOARD[player["pos"]]]
+            deck = decks[-1] if cash >= 2_000 else decks[0]
+            return {"type": "drawCard", "deck": deck, "rollId": room.roll_id}
         case "deal":
             if card["type"] == "stock" and card["price"] <= 2:
                 shares = min(100, (cash - 100) // card["price"])
