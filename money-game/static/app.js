@@ -597,11 +597,12 @@ function boardView(m) {
             },
             title: `${i + 1}번 칸 · ${label}`,
           },
-          h("span", { class: "label" }, label),
-          sub && h("span", { class: "sub" }, sub),
-          myDream && h("span", { class: "tile-note" }, "내 꿈"),
-          owner && h("span", { class: "tile-note" }, `${pname(owner)} 소유`),
-          boardTokens(tokens));
+          h("div", { class: "space-details" },
+            h("span", { class: "label" }, label),
+            sub && h("span", { class: "sub" }, sub),
+            myDream && h("span", { class: "tile-note" }, "내 꿈"),
+            owner && h("span", { class: "tile-note" }, `${pname(owner)} 소유`)),
+          h("div", { class: "space-pawns" }, boardTokens(tokens)));
         }),
       ),
     ),

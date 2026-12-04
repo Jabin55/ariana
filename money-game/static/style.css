@@ -232,12 +232,20 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .track-decks .deck-button:focus-visible { outline: 2px solid #f9df88; outline-offset: 2px; }
 .space {
   grid-row: var(--compact-row); grid-column: var(--compact-col);
-  min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 3px; padding: 5px 3px; border-radius: 7px; background: var(--tile-color);
+  min-width: 0; display: flex; flex-direction: column;
+  border-radius: 7px; background: var(--tile-color);
   color: #192322; text-align: center; font-size: .875rem; line-height: 1.2;
   overflow-wrap: anywhere; word-break: keep-all;
 }
-.track-fast .space { align-items: flex-start; justify-content: flex-start; text-align: left; }
+.space-details {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; min-width: 0; padding: 3px 4px;
+}
+.space-pawns {
+  flex: none; display: flex; align-items: center; justify-content: center; min-height: 30px;
+  padding: 2px 3px; border-top: 1px solid #142d356e; border-radius: 0 0 7px 7px; background: #142d3510;
+}
+.track-fast .space-details { align-items: flex-start; justify-content: flex-start; text-align: left; padding: 5px 6px; }
 .space .label { font-weight: 750; }
 .space .sub { font-size: .875rem; }
 .space .tile-note { border-radius: 4px; padding: 1px 3px; background: #ffffffa0; font-size: .8125rem; font-weight: 700; }
@@ -276,7 +284,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
     grid-template-columns: repeat(var(--wide-columns), minmax(0, 1fr));
     grid-template-rows: repeat(var(--wide-rows), minmax(68px, auto)); gap: 6px;
   }
-  .track-fast .space { grid-row: var(--tile-row); grid-column: var(--tile-col); padding: 7px 6px; }
+  .track-fast .space { grid-row: var(--tile-row); grid-column: var(--tile-col); }
 }
 @container (min-width: 40rem) {
   .track-rat .track-board { aspect-ratio: 1; }
@@ -288,8 +296,9 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   .track-rat .track-spaces { display: block; }
   .track-rat .space {
     position: absolute; left: var(--tile-x); top: var(--tile-y); transform: translate(-50%, -50%);
-    width: 9.7%; min-height: 7.3%; padding: 3px 2px; border-radius: 9px;
+    width: 9.7%; min-height: 7.3%; border-radius: 9px;
   }
+  .track-rat .space-pawns { border-bottom-left-radius: 9px; border-bottom-right-radius: 9px; }
 }
 
 .center {
