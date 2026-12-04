@@ -27,6 +27,23 @@ JOBS = [
      "loans": {"house": (62, 8000), "student": (8, 800), "car": (17, 750), "card": (12, 400)}},
     {"id": "pilot", "name": "항공기 조종사", "salary": 1000, "tax": 250, "living": 210, "child": 60, "savings": 1250,
      "loans": {"house": (180, 25000), "student": (30, 3000), "car": (60, 2700), "card": (35, 1200)}},
+    # 추가 직업의 달러 금액은 게임용 고정 환율(1달러 = 1,400원)로 환산했다.
+    {"id": "lawyer", "name": "변호사", "salary": 1050, "tax": 252, "living": 210, "child": 56, "savings": 280,
+     "loans": {"house": (154, 16100), "student": (42, 10920), "car": (28, 1540), "card": (28, 980)}},
+    {"id": "mechanic", "name": "정비공", "salary": 280, "tax": 56, "living": 56, "child": 14, "savings": 98,
+     "loans": {"house": (42, 4340), "student": (0, 0), "car": (14, 420), "card": (14, 420)}},
+    {"id": "business_manager", "name": "비즈니스 매니저", "salary": 644, "tax": 126, "living": 140, "child": 42, "savings": 56,
+     "loans": {"house": (98, 10500), "student": (14, 1680), "car": (14, 840), "card": (28, 560)}},
+    {"id": "secretary", "name": "비서", "salary": 350, "tax": 70, "living": 84, "child": 14, "savings": 98,
+     "loans": {"house": (56, 5320), "student": (0, 0), "car": (14, 560), "card": (14, 420)}},
+    {"id": "engineer", "name": "공학자", "salary": 686, "tax": 140, "living": 140, "child": 28, "savings": 56,
+     "loans": {"house": (98, 10500), "student": (14, 1680), "car": (28, 980), "card": (28, 700)}},
+    {"id": "janitor", "name": "관리인", "salary": 224, "tax": 42, "living": 42, "child": 14, "savings": 84,
+     "loans": {"house": (28, 2800), "student": (0, 0), "car": (14, 560), "card": (14, 420)}},
+    {"id": "truck_driver", "name": "트럭운전사", "salary": 350, "tax": 70, "living": 84, "child": 28, "savings": 112,
+     "loans": {"house": (56, 5320), "student": (0, 0), "car": (14, 560), "card": (14, 420)}},
+    {"id": "police_officer", "name": "경찰관", "salary": 420, "tax": 84, "living": 98, "child": 28, "savings": 70,
+     "loans": {"house": (56, 6440), "student": (0, 0), "car": (14, 700), "card": (14, 420)}},
 ]
 
 LOAN_NAMES = {"house": "주택담보대출", "student": "학자금대출", "car": "자동차 할부", "card": "카드 할부"}
