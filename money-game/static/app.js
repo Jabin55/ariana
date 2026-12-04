@@ -305,6 +305,7 @@ function dreamPicker(selectedId, selectDream) {
 // 대기실
 function lobbyView() {
   const link = `${location.origin}/?room=${S.code}`;
+  const canAddNpc = isHost() && S.players.length === 1;
   return h("div", { class: "lobby" },
     h("div", { class: "panel" },
       h("h2", { class: "room-title" }, S.roomName),
@@ -324,13 +325,15 @@ function lobbyView() {
         h("span", { class: "dot", style: { background: p.color } }),
         h("b", {}, p.name), p.id === ME && h("span", { class: "muted small" }, "(나)"),
         p.id === S.hostId && h("span", { class: "badge" }, "방장"),
+        p.isNpc && h("span", { class: "badge" }, "NPC"),
         !p.connected && h("span", { class: "badge off" }, "연결 안 됨"),
         h("span", { class: "muted small", style: { marginLeft: "auto" } }, p.dream ? `꿈: ${dreamOf(p.dream).name}` : "꿈: (시작할 때 무작위)"),
-        isHost() && p.id !== ME && h("button", { class: "btn tiny", onclick: () => send("kick", { player: p.id }) }, "내보내기"),
+        isHost() && p.id !== ME && h("button", { class: "btn tiny", onclick: () => send("kick", { player: p.id }) }, p.isNpc ? "NPC 빼기" : "내보내기"),
       ))),
       h("div", { class: "row", style: { marginTop: "8px" } }, hostClaim()),
     ),
-    h("div", { class: "panel" },
+    h("div", { class: "panel row" },
+      canAddNpc && h("button", { class: "btn big", onclick: () => send("addNpc") }, "NPC 추가"),
       isHost()
         ? h("button", { class: "btn primary big", onclick: () => send("start") }, "게임 시작")
         : h("p", { class: "muted" }, "방장이 게임을 시작하기를 기다리는 중…"),
@@ -520,6 +523,7 @@ function centerView(myTurn) {
     out.push(h("div", { class: "turnline" },
       h("span", { class: "dot", style: { background: cur.color } }),
       myTurn ? "내 차례예요!" : `${cur.name} 님 차례`,
+      cur.isNpc && h("span", { class: "badge" }, "NPC"),
       cur.track === "fast" && h("span", { class: "badge fast" }, "패스트트랙"),
       h("span", { style: { flex: 1 } }), diceView()));
   }
@@ -550,7 +554,8 @@ function centerView(myTurn) {
 
   if (S.status !== "playing") return out;
   if (!myTurn) {
-    out.push(h("p", { class: "muted" }, `${cur.name} 님이 진행하는 동안 기다려 주세요. 내 재무제표를 살펴보며 다음 계획을 세워 보세요.`));
+    out.push(h("p", { class: "muted" }, cur.isNpc ? "컴퓨터 상대가 자동으로 차례를 진행하고 있어요." :
+      `${cur.name} 님이 진행하는 동안 기다려 주세요. 내 재무제표를 살펴보며 다음 계획을 세워 보세요.`));
     return out;
   }
   const A = [];
@@ -710,6 +715,7 @@ function othersView() {
           p.id === ME && h("span", { class: "muted small" }, "(나)"),
           h("span", { class: "muted small" }, p.jobName),
           p.id === S.hostId && h("span", { class: "badge" }, "방장"),
+          p.isNpc && h("span", { class: "badge" }, "NPC"),
           fast && h("span", { class: "badge fast" }, "패스트트랙"),
           p.skipTurns > 0 && h("span", { class: "badge off" }, `쉼 ${p.skipTurns}`),
           !p.connected && h("span", { class: "badge off" }, "연결 안 됨")),

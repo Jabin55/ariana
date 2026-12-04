@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import secrets
 import time
 from pathlib import Path
@@ -20,15 +21,20 @@ from pydantic import BaseModel, Field
 
 from game import data as D
 from game.engine import GameError, Room
+from game.npc import human_can_sell, next_move
 
 STATIC = Path(__file__).parent / "static"
 ROOM_IDLE_SECONDS = 6 * 3600
 SETUP_IDLE_SECONDS = 15 * 60
 MAX_ROOMS = 500
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # I, O 제외 (1, 0과 헷갈림)
+NPC_MOVE_DELAY = 0.8
+NPC_TRADE_DELAY = 6.0
+logger = logging.getLogger(__name__)
 
 rooms: dict[str, Room] = {}
 sockets: dict[str, dict[str, set[WebSocket]]] = {}   # code → player_id → 소켓들
+npc_tasks: dict[str, asyncio.Task[None]] = {}
 
 
 async def _cleanup_loop():
@@ -37,6 +43,9 @@ async def _cleanup_loop():
         now = time.time()
         for code in [c for c, r in rooms.items()
                      if now - r.touched > (ROOM_IDLE_SECONDS if r.host_id else SETUP_IDLE_SECONDS)]:
+            npc_task = npc_tasks.pop(code, None)
+            if npc_task:
+                npc_task.cancel()
             for socks in sockets.pop(code, {}).values():
                 for ws in socks:
                     with contextlib.suppress(Exception):
@@ -47,8 +56,13 @@ async def _cleanup_loop():
 @contextlib.asynccontextmanager
 async def lifespan(app):
     task = asyncio.create_task(_cleanup_loop())
-    yield
-    task.cancel()
+    try:
+        yield
+    finally:
+        tasks = [task, *npc_tasks.values()]
+        for pending in tasks:
+            pending.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(title="월급 탈출", lifespan=lifespan)
@@ -182,6 +196,40 @@ async def broadcast(room: Room):
                 conns.discard(ws)
 
 
+def _has_viewers(room: Room) -> bool:
+    return rooms.get(room.code) is room and any(sockets.get(room.code, {}).values())
+
+
+async def _play_npc(room: Room) -> None:
+    try:
+        while _has_viewers(room):
+            move = next_move(room)
+            if move is None:
+                break
+            pid, action = move
+            version = room.version
+            delay = NPC_TRADE_DELAY if action["type"] == "endTurn" and human_can_sell(room) else NPC_MOVE_DELAY
+            await asyncio.sleep(delay)
+            if not _has_viewers(room):
+                break
+            if room.version != version:
+                continue
+            try:
+                room.act(pid, action)
+            except GameError:
+                logger.exception("NPC move failed in room %s", room.code)
+                break
+            await broadcast(room)
+    finally:
+        if npc_tasks.get(room.code) is asyncio.current_task():
+            npc_tasks.pop(room.code, None)
+
+
+def _schedule_npc(room: Room) -> None:
+    if room.code not in npc_tasks and _has_viewers(room) and next_move(room) is not None:
+        npc_tasks[room.code] = asyncio.create_task(_play_npc(room))
+
+
 def _set_connected(room: Room, pid: str):
     conns = sockets.get(room.code, {}).get(pid)
     for p in room.players:
@@ -203,6 +251,7 @@ async def ws_endpoint(ws: WebSocket, code: str, token: str = ""):
     _set_connected(room, pid)
     room.touched = time.time()
     await broadcast(room)
+    _schedule_npc(room)
     try:
         while True:
             msg = await ws.receive_json()
@@ -226,6 +275,7 @@ async def ws_endpoint(ws: WebSocket, code: str, token: str = ""):
                         await s.send_json({"type": "gone", "message": "방장이 방에서 내보냈어요."})
                         await s.close()
             await broadcast(room)
+            _schedule_npc(room)
     except (WebSocketDisconnect, RuntimeError, ValueError):
         pass
     finally:

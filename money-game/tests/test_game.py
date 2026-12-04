@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from game import data as D  # noqa: E402
 from game.engine import GameError, Room, monthly_cashflow, passive_income, total_expenses  # noqa: E402
+from game.npc import next_move  # noqa: E402
 
 
 def make_room(n=3, mode="full", seed=1):
@@ -322,6 +323,80 @@ def test_large_room_can_join_deal_jobs_and_complete_a_turn():
     room.act(first, {"type": "roll"})
     room.act(first, {"type": "endTurn"})
     assert room.current["id"] != first and room.phase == "roll"
+
+
+def test_only_a_solo_host_can_add_one_npc_and_remove_it_again():
+    room = Room("SOLO", seed=4)
+    host = room.add_player("방장")
+    guest = room.add_player("손님")
+    with pytest.raises(GameError):
+        room.act(guest["id"], {"type": "addNpc"})
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "addNpc"})
+    room.act(host["id"], {"type": "kick", "player": guest["id"]})
+    room.act(host["id"], {"type": "addNpc"})
+    npc = room.players[1]
+    assert npc["isNpc"] and npc["connected"] and npc["token"] is None
+    assert room.by_token("") is None and npc["dream"] in D.DREAMS_BY_ID
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "addNpc"})
+    room.act(host["id"], {"type": "kick", "player": npc["id"]})
+    assert room.players == [host]
+
+
+@pytest.mark.parametrize("mode", ["full", "escape"])
+def test_npc_uses_game_actions_in_both_modes(mode):
+    rng = random.Random(10)
+    room = Room("TEST", seed=10, mode=mode)
+    host = room.add_player("방장")
+    room.act(host["id"], {"type": "addNpc"})
+    room.act(host["id"], {"type": "start"})
+    automated_turns = 0
+    for _ in range(3000):
+        if room.status != "playing":
+            break
+        player = room.current
+        if not player["isNpc"]:
+            play_turn(room, rng)
+            continue
+        automated_turns += 1
+        for _ in range(15):
+            if room.status != "playing" or room.current is not player:
+                break
+            move = next_move(room)
+            assert move is not None and move[0] == player["id"]
+            room.act(*move)
+        assert room.status != "playing" or room.current is not player
+    assert automated_turns > 0 and room.status == "ended"
+
+
+def test_server_advances_npc_turn_without_commands_from_the_host(monkeypatch):
+    import server
+
+    monkeypatch.setattr(server, "NPC_MOVE_DELAY", 0.01)
+    with TestClient(server.app) as client:
+        host = client.post("/api/rooms", json={"name": "혼자 하는 참가자"}).json()
+        room = server.rooms[host["code"]]
+        shuffle = room.rng.shuffle
+        room.rng.shuffle = lambda items: items.reverse() if items is room.players else shuffle(items)
+        room.rng.randint = lambda a, b: 1
+        with client.websocket_connect(f"/ws/{room.code}?token={host['token']}") as ws:
+            assert ws.receive_json()["state"]["status"] == "lobby"
+            ws.send_json({"type": "addNpc"})
+            lobby = ws.receive_json()["state"]
+            npc = next(p for p in lobby["players"] if p["isNpc"])
+            assert len(lobby["players"]) == 2 and "token" not in npc
+            ws.send_json({"type": "start"})
+            playing = ws.receive_json()["state"]
+            assert playing["status"] == "playing" and playing["turn"] == npc["id"]
+            rolled = ws.receive_json()["state"]
+            assert rolled["dice"] == [1] and rolled["phase"] == "chooseDeal"
+            for _ in range(6):
+                playing = ws.receive_json()["state"]
+                if playing["turn"] == host["playerId"]:
+                    break
+            assert playing["phase"] == "roll" and playing["turn"] == host["playerId"]
+            assert next(p for p in playing["players"] if p["isNpc"])["pos"] == 1
 
 
 def test_room_setup_keeps_room_details_separate_and_requires_dream_before_join():

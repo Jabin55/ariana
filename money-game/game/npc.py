@@ -1,0 +1,77 @@
+"""Choose a legal move for the computer opponent using the same room actions as players."""
+
+from . import data as D
+from .engine import Room, total_expenses, total_income
+
+
+def _sale(room: Room, player: dict) -> dict | None:
+    card = room.card
+    if player["track"] != "rat" or not card:
+        return None
+    if room.phase == "dealDone" and card["type"] == "stock" and card["price"] >= 4:
+        shares = player["stocks"].get(card["symbol"], 0)
+        if shares:
+            return {"type": "sellStock", "qty": shares}
+    if room.phase == "market" and card["type"] == "offer":
+        for asset in player["assets"]:
+            profit = card["price"] - asset["cost"]
+            if asset["kind"] == card["kind"] and profit > max(0, asset["cf"] * 12):
+                return {"type": "sellAsset", "asset": asset["id"]}
+    return None
+
+
+def next_move(room: Room) -> tuple[str, dict] | None:
+    if room.status != "playing":
+        return None
+    player = next((p for p in room.players if p["isNpc"]), None)
+    if player is None:
+        return None
+    action = _sale(room, player)
+    if action is None and room.current is player:
+        action = _turn_move(room, player)
+    return (player["id"], action) if action is not None else None
+
+
+def _turn_move(room: Room, player: dict) -> dict | None:
+    card = room.card
+    cash = player["cash"]
+    match room.phase:
+        case "roll":
+            return {"type": "roll", "dice": 2 if player["charityTurns"] else 1}
+        case "chooseDeal":
+            return {"type": "chooseDeal", "size": "big" if cash >= 2_000 else "small"}
+        case "deal":
+            if card["type"] == "stock" and card["price"] <= 2:
+                shares = min(100, (cash - 100) // card["price"])
+                if shares > 0:
+                    return {"type": "buy", "qty": shares}
+            if card["type"] == "asset":
+                shortfall = max(0, card["down"] - cash)
+                interest = ((shortfall + D.BANK_UNIT - 1) // D.BANK_UNIT) * D.BANK_RATE
+                if card["cf"] > interest:
+                    return {"type": "buy"}
+            return {"type": "pass"}
+        case "charity":
+            enough_cash = cash >= round(total_income(player) * 0.1) + total_expenses(player)
+            return {"type": "donate" if enough_cash else "skipCharity"}
+        case "fastAction":
+            return {"type": "fastBuy" if cash >= card["cost"] else "endTurn"}
+        case "end" | "dealDone" | "market":
+            if player["track"] == "rat" and player["bankLoan"] and cash >= player["bankLoan"] + total_expenses(player):
+                return {"type": "repay", "loan": "bank", "amount": player["bankLoan"]}
+            return {"type": "endTurn"}
+    return None
+
+
+def human_can_sell(room: Room) -> bool:
+    card = room.card
+    if not card or room.phase not in ("dealDone", "market"):
+        return False
+    for p in room.players:
+        if p["isNpc"] or p["track"] != "rat" or not p["connected"]:
+            continue
+        if card["type"] == "stock" and p["stocks"].get(card["symbol"], 0):
+            return True
+        if card["type"] == "offer" and any(a["kind"] == card["kind"] for a in p["assets"]):
+            return True
+    return False

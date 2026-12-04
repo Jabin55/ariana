@@ -116,7 +116,7 @@ class Room:
                 return color
             index += 1
 
-    def add_player(self, name: str, *, dream: str | None = None) -> dict:
+    def add_player(self, name: str, *, dream: str | None = None, npc: bool = False) -> dict:
         name = (name or "").strip()[:NAME_MAX]
         if not name:
             raise GameError("이름을 입력하세요.")
@@ -128,10 +128,11 @@ class Room:
             raise GameError("목록에 있는 꿈을 선택하세요.")
         p = {
             "id": secrets.token_hex(4),
-            "token": secrets.token_urlsafe(18),
+            "token": None if npc else secrets.token_urlsafe(18),
             "name": name,
             "color": self._available_color(),
-            "connected": False,
+            "connected": npc,
+            "isNpc": npc,
             "dream": dream,
         }
         self.players.append(p)
@@ -141,7 +142,7 @@ class Room:
         return p
 
     def by_token(self, token: str):
-        return next((p for p in self.players if secrets.compare_digest(p["token"], token or "")), None)
+        return next((p for p in self.players if not p["isNpc"] and secrets.compare_digest(p["token"], token or "")), None)
 
     def get(self, pid: str):
         p = next((p for p in self.players if p["id"] == pid), None)
@@ -210,7 +211,7 @@ class Room:
         is_host = pid == self.host_id
         handler = {
             "setDream": self._a_set_dream, "setSettings": self._a_set_settings,
-            "start": self._a_start, "kick": self._a_kick,
+            "start": self._a_start, "kick": self._a_kick, "addNpc": self._a_add_npc,
             "roll": self._a_roll, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
             "pass": self._a_pass, "sellStock": self._a_sell_stock, "sellAsset": self._a_sell_asset,
             "donate": self._a_donate, "skipCharity": self._a_skip_charity, "endTurn": self._a_end_turn,
@@ -256,6 +257,14 @@ class Room:
         self._need_lobby()
         self._need_host(is_host)
         self.start()
+
+    def _a_add_npc(self, p, a, is_host):
+        self._need_lobby()
+        self._need_host(is_host)
+        if len(self.players) != 1:
+            raise GameError("혼자 있는 방에서 NPC 한 명을 추가할 수 있어요.")
+        name = "컴퓨터" if p["name"] == "컴퓨터 상대" else "컴퓨터 상대"
+        self.add_player(name, dream=self.rng.choice(D.DREAMS)["id"], npc=True)
 
     def _a_claim_host(self, p, a, is_host):
         host = next((q for q in self.players if q["id"] == self.host_id), None)
