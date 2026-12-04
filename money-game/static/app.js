@@ -1123,7 +1123,7 @@ function fastStatement(m) {
   const gain = f.cf - f.start;
   const goal = f.start + META.fastGoal;
   const d = dreamOf(m.dream);
-  return h("div", { class: "panel fs" },
+  const summary = h("div", { class: "panel fs" },
     h("h3", {}, "패스트트랙", h("span", { class: "badge fast" }, "탈출 성공")),
     // 쳇바퀴 재무제표와 같이 현금과 자유 현금흐름을 표의 한 행에 50:50으로 나란히 보여 준다.
     // 패스트트랙은 처음부터 두 줄: 윗줄에 이름(바뀌면 그 오른쪽에 바뀐 양), 아랫줄에 금액
@@ -1140,13 +1140,17 @@ function fastStatement(m) {
     h("div", { class: "progress gold" }, h("div", { style: { width: Math.min(100, (gain / META.fastGoal) * 100) + "%" } })),
     h("div", { class: "section" }, `꿈 승리: '${d.name}' 칸에 도착해 ${won(d.cost)} 내기`),
     h("div", { class: "progress gold" }, h("div", { style: { width: Math.min(100, (m.cash / d.cost) * 100) + "%" } })),
-    h("div", { class: "section" }, "패스트트랙 투자 기록"),
+  );
+  // 투자 기록은 따로 된 칸으로 보여 준다
+  const investPanel = h("section", { class: "panel fs fast-invests", "aria-labelledby": "fast-invest-heading" },
+    h("h3", { id: "fast-invest-heading" }, "패스트트랙 투자 기록"),
     f.invests.length ? h("table", { class: "investments", "aria-label": "패스트트랙 투자 기록" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "투자"), h("th", { scope: "col" }, "수입 증가"), h("th", { scope: "col" }, "투자 후 수입"))),
       h("tbody", {}, f.invests.map(({ name, gain, total }) =>
         h("tr", {}, h("td", {}, name), h("td", {}, signed(gain)), h("td", {}, won(total))))),
     ) : h("p", { class: "muted small" }, "아직 없어요"),
   );
+  return [summary, investPanel];
 }
 
 function playerCardsView() {

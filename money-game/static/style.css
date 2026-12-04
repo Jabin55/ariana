@@ -649,3 +649,8 @@ dialog li { margin-bottom: 6px; }
 .hub-ledger { display: none; min-width: 0; box-shadow: none; }
 .game-fast .hub-ledger { display: block; }
 .hub-ledger h3 { margin-top: 0; }
+
+/* 패스트트랙 현금흐름 칸과 투자 기록 칸 사이 */
+.hub-statement { gap: 10px; }
+.game-fast .hub-statement { display: grid; align-content: start; }
+.fast-invests h3 { margin-top: 0; }
