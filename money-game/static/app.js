@@ -811,7 +811,7 @@ function statement(m) {
     h("div", { class: "section" }, "손익계산서 (한 달)"),
     h("table", {},
       h("tr", {}, h("td", {}, "월급"), h("td", {}, won(m.salary))),
-      h("tr", {}, h("td", {}, "불로소득 (자산에서 나오는 돈)"), h("td", { class: cls(k.passive) }, won(k.passive))),
+      h("tr", {}, h("td", {}, "불로소득"), h("td", { class: cls(k.passive) }, won(k.passive))),
       assetRows,
       h("tr", { class: "total" }, h("td", {}, "총수입"), h("td", {}, won(k.income))),
       h("tr", {}, h("td", {}, "세금"), h("td", {}, won(m.tax))),
