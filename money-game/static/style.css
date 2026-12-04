@@ -254,13 +254,21 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .track-fast .track-hub {
   top: max(105px, 12%); width: calc(50% - 12px); border-color: #b5a1cf80; background: #241b34;
 }
-.board-roll { display: grid; min-width: 0; place-items: center; }
+.board-roll {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center;
+  min-width: 0; gap: clamp(4px, 1.4cqi, 8px);
+}
+.board-dice-slot { min-width: 0; display: grid; place-items: center; }
 .board-roll .btn {
-  width: 100%; max-width: 16rem; min-height: 42px; padding: 4px 6px;
+  width: 100%; min-width: 0; height: 42px; padding: 3px 4px;
   font-size: clamp(.8125rem, 2.5cqi, 1rem); line-height: 1.18;
 }
 .board-roll-options {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 16rem;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: 100%;
+}
+@container (max-width: 30rem) {
+  .roll-full-label { display: none; }
+  .board-roll-options .btn { padding-inline: 2px; }
 }
 .track-decks {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%;
@@ -362,10 +370,11 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   .center .btn { padding: 6px; }
   .center .card dl { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); column-gap: 5px; }
 }
-.dice { display: flex; gap: 6px; }
+.dice { display: flex; justify-content: center; gap: clamp(3px, 1.3cqi, 6px); max-width: 100%; }
 .die {
-  width: 42px; height: 42px; border-radius: 9px; background: #fff; border: 2px solid var(--ink);
-  display: grid; place-items: center; font-weight: 800; font-size: 22px;
+  width: clamp(28px, 6.4cqi, 42px); aspect-ratio: 1;
+  border-radius: 9px; background: #fff; border: 2px solid var(--ink);
+  display: grid; place-items: center; font-weight: 800; font-size: clamp(17px, 3.4cqi, 22px);
 }
 .die.roll { animation: roll .45s ease-out; }
 @keyframes roll { 0% { transform: rotate(-200deg) scale(.6); } 100% { transform: none; } }

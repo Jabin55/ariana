@@ -587,7 +587,13 @@ function boardView(m, myTurn) {
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
       h("div", { class: "track-hub" },
-        h("div", { class: "board-roll" }, boardDice(m, myTurn)),
+        h("div", { class: "board-roll" },
+          h("div", { class: "board-dice-slot" }, boardDice(m, myTurn)),
+          h("button", {
+            id: "end-turn", type: "button", class: "btn primary",
+            disabled: !myTurn || !["end", "dealDone", "market", "fastAction"].includes(S.phase) || Boolean(S.stockTrade?.waiting.length),
+            onclick: () => send("endTurn"),
+          }, "차례 끝내기")),
         !fast && boardDecks(),
         h("section", {
           id: "board-activity", class: "center", tabindex: 0, "aria-label": "카드와 차례 진행",
@@ -637,12 +643,15 @@ function diceView() {
 function boardDice(m, myTurn) {
   if (!myTurn || S.phase !== "roll") return diceView();
   if (m.track === "fast") {
-    return h("button", { class: "btn primary", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)");
+    return h("button", { class: "btn primary", "aria-label": "주사위 굴리기 (2개)", onclick: () => send("roll") },
+      "🎲 주사위 굴리기", h("span", { class: "roll-full-label" }, " (2개)"));
   }
   if (m.charityTurns > 0) {
     return h("div", { class: "board-roll-options", role: "group", "aria-label": "주사위 개수 선택" },
-      h("button", { class: "btn primary", onclick: () => send("roll", { dice: 1 }) }, "1개 굴리기"),
-      h("button", { class: "btn primary", onclick: () => send("roll", { dice: 2 }) }, "2개 굴리기"));
+      [1, 2].map((count) => h("button", {
+        class: "btn primary", "aria-label": `주사위 ${count}개 굴리기`,
+        onclick: () => send("roll", { dice: count }),
+      }, `${count}개`, h("span", { class: "roll-full-label" }, " 굴리기"))));
   }
   return h("button", { class: "btn primary", onclick: () => send("roll", { dice: 1 }) }, "🎲 주사위 굴리기");
 }
@@ -738,7 +747,6 @@ function centerView(myTurn) {
   if (S.status !== "playing") return out;
   if (!myTurn) return out;
   const A = [];
-  const end = (label = "차례 끝내기", disabled = false) => h("button", { class: "btn primary big", disabled, onclick: () => send("endTurn") }, label);
   switch (S.phase) {
     case "roll":
       if (m.charityTurns > 0) out.push(h("div", { class: "muted small" }, `기부 혜택이 ${m.charityTurns}번 남았어요.`));
@@ -765,11 +773,10 @@ function centerView(myTurn) {
       if (waiting) A.push(h("div", { class: "muted small", role: "status" },
         `주식을 가진 참가자 ${waiting}명의 응답을 기다리는 중이에요. `,
         h("b", { "data-stock-sale-clock": true }, stockSaleCountdown())));
-      A.push(end("차례 끝내기", waiting > 0));
       break;
     }
     case "market":
-      A.push(h("div", { class: "muted small" }, "자산을 가진 사람이 팔 시간을 준 뒤 차례를 끝내세요."), end());
+      A.push(h("div", { class: "muted small" }, "자산을 가진 사람이 팔 시간을 준 뒤 차례를 끝내세요."));
       break;
     case "charity": {
       const amt = Math.round(m.calc.income * 0.1);
@@ -781,16 +788,12 @@ function centerView(myTurn) {
     }
     case "fastAction": {
       const label = c.type === "invest" ? "투자하기" : c.type === "venture" ? "투자하고 주사위 굴리기" : "🏆 꿈 이루기";
-      A.push(h("div", { class: "row" },
-        h("button", { class: "btn good big", disabled: m.cash < c.cost, onclick: () => send("fastBuy") }, `${label} (${won(c.cost)})`),
-        end("지나가기")),
+      A.push(h("button", { class: "btn good big", disabled: m.cash < c.cost, onclick: () => send("fastBuy") }, `${label} (${won(c.cost)})`),
         m.cash < c.cost && h("div", { class: "neg small" }, `현금이 ${won(c.cost - m.cash)} 부족해요.`));
       break;
     }
-    default:
-      A.push(end());
   }
-  out.push(h("div", { class: "actions" }, A));
+  if (A.length) out.push(h("div", { class: "actions" }, A));
   return out;
 }
 
