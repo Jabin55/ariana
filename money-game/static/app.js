@@ -804,7 +804,7 @@ function statement(m) {
     h("h3", {}, "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
     h("div", { class: "row", style: { justifyContent: "space-between" } },
       h("div", {}, h("div", { class: "muted small" }, "현금"), h("div", { class: "bigcash num" }, won(m.cash))),
-      h("div", { style: { textAlign: "right" } }, h("div", { class: "muted small" }, "월 현금흐름 (월급날 받는 돈)"),
+      h("div", { style: { textAlign: "right" } }, h("div", { class: "muted small" }, "월급날 받는 돈"),
         h("div", { class: "bigcash num " + cls(k.cashflow) }, signed(k.cashflow)))),
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
