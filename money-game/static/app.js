@@ -709,7 +709,7 @@ function centerView(myTurn) {
   }
   out.push(cardView(c));
 
-  // 쥐경주에서 자기 차례가 아니어도 할 수 있는 팔기
+  // 쳇바퀴에서 자기 차례가 아니어도 할 수 있는 팔기
   if (m.track === "rat" && c && c.type === "stock" && ["deal", "dealDone"].includes(S.phase)) {
     const have = (m.stocks || {})[c.symbol] || 0;
     if (have > 0) {
@@ -912,7 +912,7 @@ function playerCardsView() {
 }
 
 function endOverlay() {
-  const why = { escape: "월급 트랙을 가장 먼저 탈출했어요!", dream: "꿈을 이뤘어요!", cashflow: "자유 현금흐름 목표를 달성했어요!", host: "방장이 게임을 끝냈어요." }[S.endReason];
+  const why = { escape: "쳇바퀴를 가장 먼저 탈출했어요!", dream: "꿈을 이뤘어요!", cashflow: "자유 현금흐름 목표를 달성했어요!", host: "방장이 게임을 끝냈어요." }[S.endReason];
   return h("div", { class: "overlay" }, h("div", { class: "panel" },
     h("h2", {}, S.winnerId ? `🏆 ${pname(S.winnerId)} 님 승리!` : "게임 끝"),
     h("p", {}, why),

@@ -224,7 +224,7 @@ SPENDING_CARDS = [
     {"name": "아이 학원 등록 (자녀 1명당)", "cost": 100, "perChild": True},
 ]
 
-# ── 월급 트랙 (22칸) ────────────────────────────────────
+# ── 쳇바퀴 (22칸) ────────────────────────────────────
 RAT_BOARD = [
     "payday", "deal", "spend", "deal", "charity", "deal",
     "payday", "deal", "market", "deal", "child",

@@ -223,7 +223,7 @@ class Room:
         self.status = "playing"
         self.turn = 0
         self.phase = "roll"
-        self._log("게임 시작! 불로소득이 총지출보다 많아지면 월급 트랙을 탈출합니다.", "big")
+        self._log("게임 시작! 불로소득이 총지출보다 많아지면 쳇바퀴를 탈출합니다.", "big")
         self._log(f"{self.current['name']} 님 차례입니다.", "turn")
 
     # ── 돈 ────────────────────────────────────────────
@@ -403,7 +403,7 @@ class Room:
             self._log(f"{p['name']} 님 실직! 한 달 지출 {won(exp)}을 내고 {D.JOBLOSS_SKIP}번 쉽니다.", "bad")
             self.phase = "end"
 
-    # 쥐경주 카드
+    # 쳇바퀴 카드
     def _a_draw_card(self, p, a, is_host):
         self._need_turn(p, "drawCard")
         if a.get("rollId", self.roll_id) != self.roll_id:
@@ -605,7 +605,7 @@ class Room:
     # 대출
     def _a_borrow(self, p, a, is_host):
         if self.status != "playing" or p.get("track") != "rat":
-            raise GameError("월급 트랙에서만 은행 대출을 받을 수 있어요.")
+            raise GameError("쳇바퀴에서만 은행 대출을 받을 수 있어요.")
         try:
             amount = int(a.get("amount", 0))
         except (TypeError, ValueError):
@@ -616,7 +616,7 @@ class Room:
 
     def _a_repay(self, p, a, is_host):
         if self.status != "playing" or p.get("track") != "rat":
-            raise GameError("월급 트랙에서만 빚을 갚을 수 있어요.")
+            raise GameError("쳇바퀴에서만 빚을 갚을 수 있어요.")
         key = a.get("loan")
         if key == "bank":
             try:
@@ -654,7 +654,7 @@ class Room:
                 self.escape_order += 1
                 p["escaped"] = self.escape_order
                 if self.settings["mode"] == "escape":
-                    self._log(f"🎉 {p['name']} 님이 월급 트랙을 탈출했어요! 불로소득 {won(passive_income(p))} > "
+                    self._log(f"🎉 {p['name']} 님이 쳇바퀴를 탈출했어요! 불로소득 {won(passive_income(p))} > "
                               f"총지출 {won(total_expenses(p))}", "win")
                     self._finish(p, "escape")
                     return
@@ -668,7 +668,7 @@ class Room:
                 p["cash"] = start_cf
                 p["charityTurns"] = 0
                 p["skipTurns"] = 0
-                self._log(f"🎉 {p['name']} 님이 쥐경주를 탈출했어요! "
+                self._log(f"🎉 {p['name']} 님이 쳇바퀴를 탈출했어요! "
                           f"패스트트랙 시작 현금은 {won(start_cf)}입니다.", "win")
                 if self.current is p and self.phase not in ("roll",):
                     self.payday = None
