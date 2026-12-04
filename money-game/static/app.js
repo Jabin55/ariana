@@ -456,7 +456,7 @@ function gameView() {
       h("span", { class: "conn" + (connected ? "" : " bad") }, connected ? "● 연결됨" : "● 연결 끊김, 다시 연결하는 중"),
       h("span", { class: "spacer" }),
       S.status === "playing" && m.track === "rat" &&
-        h("button", { id: "claim-payday", class: "btn", onclick: () => send("claimPayday") }, "월급 수령"),
+        h("button", { id: "claim-payday", class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
       hostClaim(),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
