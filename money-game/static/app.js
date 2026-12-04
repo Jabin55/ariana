@@ -503,9 +503,9 @@ function gameView() {
       hostClaim(),
       h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", disabled: waitingSellers.length > 0, onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
-      leaveButton(),
+      isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
       S.status === "ended" && endHidden && h("button", { class: "btn tiny", onclick: () => { endHidden = false; render(); } }, "순위 보기"),
-      isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
+      leaveButton("btn tiny warn"),
     ),
     // 패스트트랙: 넓은 화면에서는 오른쪽 재무 칸을 빼고, 그 정보를 보드 안 주사위 아래로 옮겨 보드를 넓게 쓴다.
     h("div", { class: "game" + (m.track === "fast" ? " game-fast" : "") },
