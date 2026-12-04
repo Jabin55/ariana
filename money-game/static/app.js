@@ -796,34 +796,25 @@ function loanNote(cost) {
 // 직접 계산 모드: 월급날 받을 돈, 자산을 산 뒤의 불로소득을 학생이 계산해 입력한다.
 function calcBox(cur, myTurn) {
   if (!manualCalc() || !cur || cur.isNpc || cur.track !== "rat") return null;
+  // 월급날은 따로 알려 주지 않는다: 학생이 스스로 「월급 수령」을 눌러 계산한다.
+  // 여기서는 자산을 산 뒤의 불로소득 계산만 묻는다.
   const check = S.calcCheck?.player === cur.id ? S.calcCheck : null;
-  const payday = !check && S.paydayCount > 0;
-  if (!check && !payday) return null;
-  const count = S.paydayCount;
-  const kind = check ? check.key : "payday";
-  const fb = S.calcFeedback?.player === cur.id && S.calcFeedback.kind === kind ? S.calcFeedback : null;
-  const title = check ? "자산을 샀어요! 이제 한 달 불로소득은 얼마일까요?" : "월급날이에요! 이번에 받을 돈은 얼마일까요?";
-  const how = check
-    ? `손익계산서 자산 목록의 월 현금흐름을 모두 더해요. (새 자산 ${signed(check.gain)})`
-    : `총수입 − 총지출${count > 1 ? ` (월급날을 ${count}번 지나서 × ${count})` : ""}`;
-  if (!check && myTurn) {
-    return h("div", { class: "calcbox", id: "calc-box" },
-      h("h4", {}, "월급날이에요!"),
-      h("p", {}, "위의 「월급 수령」을 눌러 이번에 받을 돈을 계산하세요."));
-  }
+  if (!check) return null;
+  const fb = S.calcFeedback?.player === cur.id && S.calcFeedback.kind === check.key ? S.calcFeedback : null;
   const submit = () => {
     const answer = (inputs.calcAnswer || "").trim();
     if (!answer) return toast("계산한 금액을 입력하세요.", true);
-    send(check ? "answerCalc" : "claimPayday", { answer });
+    send("answerCalc", { answer });
     delete inputs.calcAnswer;
   };
   return h("div", { class: "calcbox", id: "calc-box" },
-    h("h4", {}, myTurn ? title : `${cur.name} 님이 계산하고 있어요: ${check ? "불로소득" : "월급날 받을 돈"}`),
-    fb ? h("p", { class: "calc-feedback" }, fb.text) : h("p", {}, how),
+    h("h4", {}, myTurn ? "자산을 샀어요! 이제 한 달 불로소득은 얼마일까요?" : `${cur.name} 님이 계산하고 있어요: 불로소득`),
+    fb ? h("p", { class: "calc-feedback" }, fb.text)
+      : h("p", {}, `손익계산서 자산 목록의 월 현금흐름을 모두 더해요. (새 자산 ${signed(check.gain)})`),
     myTurn && h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); submit(); } },
       input("calcAnswer", { inputmode: "numeric", placeholder: "숫자만 (만원 단위)", "aria-label": "계산한 금액(만원)", autocomplete: "off" }),
       h("span", { class: "small" }, "만원"),
-      h("button", { class: "btn primary", type: "submit" }, check ? "확인" : "받기")),
+      h("button", { class: "btn primary", type: "submit" }, "확인")),
   );
 }
 
