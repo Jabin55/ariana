@@ -99,6 +99,7 @@ function connect() {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === "state") {
+      if (S?.code === m.state.code && ME === m.you && S.version > m.state.version) return;
       if (!S || S.status !== m.state.status) endHidden = false;
       S = m.state; ME = m.you; render();
     }
@@ -211,7 +212,7 @@ function lobbyView() {
           leaveButton(),
         ),
       ),
-      h("p", { class: "muted small" }, "친구들은 이 사이트에 들어와 방 코드를 입력하면 참가할 수 있어요. (최대 6명)"),
+      h("p", { class: "muted small" }, "친구들은 게임이 시작되기 전에 이 사이트에서 방 코드를 입력해 참가할 수 있어요."),
     ),
     h("div", { class: "panel" },
       h("h3", {}, `참가자 ${S.players.length}명`),
@@ -304,6 +305,23 @@ function boardSpace(sp, fast) {
   }
 }
 
+function boardTokens(players) {
+  const important = (p) => p.id === ME || p.id === S.turn;
+  const shown = players.length > 6
+    ? [...players.filter(important), ...players.filter((p) => !important(p))].slice(0, 3)
+    : players;
+  const hidden = players.length - shown.length;
+  const otherNames = hidden ? players.filter((p) => !shown.includes(p)).map((p) => p.name).join(", ") : "";
+  return h("div", { class: "tokens" },
+    shown.map((p) => h("span", {
+      class: "dot" + (p.id === ME ? " mine" : ""), style: { background: p.color }, role: "img",
+      "aria-label": p.id === ME ? `${p.name} (나)` : p.name, title: p.name,
+    })),
+    hidden > 0 && h("span", { class: "token-count", title: otherNames, role: "img",
+      "aria-label": `외 ${hidden}명 ${otherNames}` }, `+${hidden}`),
+  );
+}
+
 function boardView(m) {
   const track = m.track || "rat";
   const fast = track === "fast";
@@ -348,10 +366,7 @@ function boardView(m) {
           sub && h("span", { class: "sub" }, sub),
           myDream && h("span", { class: "tile-note" }, "내 꿈"),
           owner && h("span", { class: "tile-note" }, `${pname(owner)} 소유`),
-          h("div", { class: "tokens" }, tokens.map((p) => h("span", {
-            class: "dot" + (p.id === ME ? " mine" : ""), style: { background: p.color }, role: "img",
-            "aria-label": p.id === ME ? `${p.name} (나)` : p.name, title: p.name,
-          }))));
+          boardTokens(tokens));
         }),
       ),
     ),

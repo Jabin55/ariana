@@ -139,6 +139,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .space .tokens:empty { display: none; }
 .space .tokens .dot { width: 10px; height: 10px; border-width: 1px; border-color: #283b33; }
 .space .tokens .mine { outline: 1px solid #fff; box-shadow: 0 0 0 2px #263630; }
+.space .token-count { font-size: .6875rem; line-height: 1; font-weight: 750; white-space: nowrap; }
 .space.here { outline: 2px solid #fff; outline-offset: -2px; }
 .space.mydream { box-shadow: inset 0 0 0 3px #987111; }
 .sp-payday { --tile-color: #f9df88; }

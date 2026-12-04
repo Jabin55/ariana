@@ -109,15 +109,14 @@ async def join_room(code: str, body: NameIn):
 
 async def broadcast(room: Room):
     state = room.state()
-    dead = []
-    for pid, socks in sockets.get(room.code, {}).items():
-        for ws in list(socks):
-            try:
-                await ws.send_json({"type": "state", "you": pid, "state": state})
-            except Exception:
-                dead.append((pid, ws))
-    for pid, ws in dead:
-        sockets[room.code][pid].discard(ws)
+    recipients = [(pid, ws) for pid, conns in sockets.get(room.code, {}).items() for ws in conns]
+    for pid, ws in recipients:
+        try:
+            await ws.send_json({"type": "state", "you": pid, "state": state})
+        except Exception:
+            conns = sockets.get(room.code, {}).get(pid)
+            if conns is not None:
+                conns.discard(ws)
 
 
 def _set_connected(room: Room, pid: str):

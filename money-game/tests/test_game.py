@@ -298,6 +298,31 @@ def test_lobby_rules():
         room.add_player("늦은사람")
 
 
+def test_large_room_can_join_deal_jobs_and_complete_a_turn():
+    room = Room("MANY", seed=5)
+    n = 2 * len(D.JOBS) + 1
+    joined = [room.add_player(f"참가자 {i}") for i in range(n)]
+    host = joined[0]
+    removed = joined.pop(8)
+    room.act(host["id"], {"type": "kick", "player": removed["id"]})
+    joined.append(room.add_player("재참가자"))
+    assert len({p["color"] for p in joined}) == n
+
+    room.act(host["id"], {"type": "start"})
+    assert room.status == "playing"
+    assert len(room.state()["players"]) == n
+    job_ids = {job["id"] for job in D.JOBS}
+    assert {p["jobId"] for p in joined[:len(D.JOBS)]} == job_ids
+    assert {p["jobId"] for p in joined[len(D.JOBS):2 * len(D.JOBS)]} == job_ids
+    assert joined[-1]["jobId"] in job_ids
+
+    first = room.current["id"]
+    room.rng.randint = lambda a, b: 2  # From the start to a mandatory spending tile.
+    room.act(first, {"type": "roll"})
+    room.act(first, {"type": "endTurn"})
+    assert room.current["id"] != first and room.phase == "roll"
+
+
 def test_server_multiplayer_flow():
     import server
     client = TestClient(server.app)

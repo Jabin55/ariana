@@ -12,7 +12,6 @@ import time
 from . import data as D
 
 COLORS = ["#e4572e", "#2e86ab", "#f2a541", "#3bb273", "#7b5ea7", "#e15ba6"]
-MAX_PLAYERS = 6
 NAME_MAX = 12
 LOG_MAX = 80
 
@@ -100,22 +99,33 @@ class Room:
         }
 
     # ── 참가 ──────────────────────────────────────────
+    def _available_color(self) -> str:
+        used = {p["color"] for p in self.players}
+        for color in COLORS:
+            if color not in used:
+                return color
+        index = len(self.players)
+        while True:
+            # Spread consecutive additions around the color wheel.
+            hue = (index * 137.507764) % 360
+            color = f"hsl({hue:.6f} 72% 45%)"
+            if color not in used:
+                return color
+            index += 1
+
     def add_player(self, name: str) -> dict:
         name = (name or "").strip()[:NAME_MAX]
         if not name:
             raise GameError("이름을 입력하세요.")
         if self.status != "lobby":
             raise GameError("이미 게임이 시작된 방입니다.")
-        if len(self.players) >= MAX_PLAYERS:
-            raise GameError(f"방이 가득 찼어요 (최대 {MAX_PLAYERS}명).")
         if any(p["name"] == name for p in self.players):
             raise GameError("같은 이름이 이미 있어요. 다른 이름을 쓰세요.")
-        used = {p["color"] for p in self.players}
         p = {
             "id": secrets.token_hex(4),
             "token": secrets.token_urlsafe(18),
             "name": name,
-            "color": next(c for c in COLORS if c not in used),
+            "color": self._available_color(),
             "connected": False,
             "dream": None,
         }
@@ -147,7 +157,10 @@ class Room:
         if len(self.players) < 1:
             raise GameError("플레이어가 없어요.")
         self._reset_game_state()
-        jobs = self.rng.sample(D.JOBS, len(self.players))
+        jobs = []
+        for dealt in range(0, len(self.players), len(D.JOBS)):
+            remaining = len(self.players) - dealt
+            jobs.extend(self.rng.sample(D.JOBS, min(remaining, len(D.JOBS))))
         for p, job in zip(self.players, jobs):
             p.update({
                 "jobId": job["id"], "jobName": job["name"],
