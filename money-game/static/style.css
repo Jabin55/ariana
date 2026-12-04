@@ -247,7 +247,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .game {
   --game-gap: clamp(8px, 1vw, 16px);
   display: grid;
-  grid-template-columns: clamp(174px, 16vw, 248px) minmax(0, 1fr) clamp(310px, 31vw, 460px);
+  grid-template-columns: clamp(160px, 12.5vw, 220px) minmax(0, 1fr) clamp(330px, 36vw, 540px);
   grid-template-areas: "players board side";
   gap: var(--game-gap); padding: var(--game-gap); align-items: start;
 }
@@ -403,7 +403,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .hub-statement { display: none; min-width: 0; }
 .hub-statement .fs { box-shadow: none; }
 @media (min-width: 891px) {
-  .game-fast { grid-template-columns: clamp(174px, 16vw, 248px) minmax(0, 1fr); grid-template-areas: "players board"; }
+  .game-fast { grid-template-columns: clamp(160px, 12.5vw, 220px) minmax(0, 1fr); grid-template-areas: "players board"; }
   .game-fast .side { display: none; }
   .game-fast .hub-statement { display: block; }
 }
@@ -525,6 +525,12 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .fs-cols td:last-child { white-space: normal; word-break: keep-all; padding-left: 6px; }
 .fs-cols table { table-layout: auto; width: 100%; }
 .fs-cols .btn.tiny { margin-top: 2px; white-space: nowrap; }
+/* 부채: '주택담보대출 갚기 1억 2,600만원'이 한 줄에 보이도록 (좁은 화면에서는 줄바꿈 허용) */
+@media (min-width: 1200px) {
+  .fs-cols table[aria-label="부채"] tr.sub:has(.btn) td { white-space: nowrap; }
+  /* 부채 쪽이 한 줄에 필요한 만큼만 넓어지고, 남는 폭은 반씩 나눈다. */
+  .balance-cols { grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr); }
+}
 @media (max-width: 520px) {
   .fs-cols { grid-template-columns: minmax(0, 1fr); }
   .fs-cols .fs-col + .fs-col { margin-top: 10px; }

@@ -867,7 +867,7 @@ function statement(m) {
   );
   const balancePanel = h("section", { class: "panel fs", "aria-labelledby": "balance-heading" },
     h("h3", { id: "balance-heading" }, "대차대조표"),
-    h("div", { class: "fs-cols" },
+    h("div", { class: "fs-cols balance-cols" },
       h("table", { class: "fs-col", "aria-label": "자산" },
         h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "자산"))),
         Object.entries(m.stocks || {}).map(([sym, n]) => h("tr", { class: "sub" }, h("td", {}, META.stocks[sym]), h("td", {}, `${n.toLocaleString()}주`))),
