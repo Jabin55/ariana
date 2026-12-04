@@ -199,7 +199,13 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .track-fast { color: #fff8ed; background: #342b47; }
 .track-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0 2px 10px; }
 .track-header h2 { margin: 0; font-size: clamp(21px, 4vw, 30px); }
-.track-location { margin-inline-start: auto; font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+.track-location {
+  margin-inline-start: auto; padding: 4px 8px; border: 1px solid #ffffff70; border-radius: 8px;
+  background: #ffffff16; color: inherit; cursor: pointer; font-size: 14px; text-align: right;
+  overflow-wrap: anywhere;
+}
+.track-location:hover { background: #ffffff30; }
+.track-location:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .track-board { position: relative; }
 .track-spaces {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -234,12 +240,23 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .space .label { font-weight: 750; }
 .space .sub { font-size: .875rem; }
 .space .tile-note { border-radius: 4px; padding: 1px 3px; background: #ffffffa0; font-size: .8125rem; font-weight: 700; }
-.space .tokens { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; }
-.space .tokens:empty { display: none; }
-.space .tokens .dot { width: 10px; height: 10px; border-width: 1px; border-color: #283b33; }
-.space .tokens .mine { outline: 1px solid #fff; box-shadow: 0 0 0 2px #263630; }
-.space .token-count { font-size: .6875rem; line-height: 1; font-weight: 750; white-space: nowrap; }
-.space.here { outline: 2px solid #fff; outline-offset: -2px; }
+.space .tokens { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+.board-token {
+  flex: none; display: grid; place-items: center; width: clamp(18px, 2.6cqi, 23px); aspect-ratio: 1;
+  border: 1px solid #142d35; border-radius: 50%; background: var(--token-color); box-shadow: 0 0 0 1px #fff;
+}
+.board-token.turn-token { border: 2px solid #fff; box-shadow: 0 0 0 2px #142d35; }
+.board-token.mine {
+  width: clamp(24px, 3.6cqi, 32px); border: 3px solid var(--token-color); background: #142d35; color: #fff;
+  box-shadow: 0 0 0 1px #fff, 0 0 0 2px #142d35; font-size: .75rem; font-weight: 800;
+}
+.space .token-count {
+  padding: 2px 4px; border-radius: 999px; background: #ffffffb8; color: #142d35;
+  font-size: .6875rem; line-height: 1; font-weight: 750; white-space: nowrap;
+}
+.space.here { outline: 2px dashed #142d35; outline-offset: -3px; }
+.space.my-position { outline: 3px solid #fff; outline-offset: 1px; }
+.space.my-position:focus-visible { outline: 3px solid #fee48a; }
 .space.mydream { box-shadow: inset 0 0 0 3px #987111; }
 .sp-payday { --tile-color: #f9df88; }
 .sp-deal { --tile-color: #a8dfcd; }
@@ -270,9 +287,8 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   .track-rat .track-spaces { display: block; }
   .track-rat .space {
     position: absolute; left: var(--tile-x); top: var(--tile-y); transform: translate(-50%, -50%);
-    width: 9.7%; height: 7.3%; padding: 1px 0; border-radius: 9px;
+    width: 9.7%; min-height: 7.3%; padding: 3px 2px; border-radius: 9px;
   }
-  .track-rat .space .tokens .dot { width: 8px; height: 8px; }
 }
 
 .center {

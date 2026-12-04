@@ -182,7 +182,7 @@ function render() {
   positionJobShuffle();
   if (focus) {
     const el = document.getElementById(focus);
-    if (el) { el.focus(); try { el.setSelectionRange(...sel); } catch { /* number input */ } }
+    if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(...sel); } catch { /* number input */ } }
   }
 }
 
@@ -520,19 +520,20 @@ function boardSpace(sp, fast) {
 }
 
 function boardTokens(players) {
-  const important = (p) => p.id === ME || p.id === S.turn;
-  const shown = players.length > 6
-    ? [...players.filter(important), ...players.filter((p) => !important(p))].slice(0, 3)
-    : players;
-  const hidden = players.length - shown.length;
-  const otherNames = hidden ? players.filter((p) => !shown.includes(p)).map((p) => p.name).join(", ") : "";
+  if (!players.length) return null;
+  const priority = (p) => p.id === ME ? 0 : p.id === S.turn ? 1 : 2;
+  const ordered = [...players].sort((a, b) => priority(a) - priority(b));
+  const shown = ordered.slice(0, players.length > 3 ? 2 : 3);
+  const hidden = ordered.slice(shown.length);
+  const otherNames = hidden.map((p) => p.name).join(", ");
   return h("div", { class: "tokens" },
     shown.map((p) => h("span", {
-      class: "dot" + (p.id === ME ? " mine" : ""), style: { background: p.color }, role: "img",
-      "aria-label": p.id === ME ? `${p.name} (나)` : p.name, title: p.name,
-    })),
-    hidden > 0 && h("span", { class: "token-count", title: otherNames, role: "img",
-      "aria-label": `외 ${hidden}명 ${otherNames}` }, `+${hidden}`),
+      class: "board-token" + (p.id === ME ? " mine" : "") + (p.id === S.turn ? " turn-token" : ""),
+      style: { "--token-color": p.color }, role: "img",
+      "aria-label": `${p.name}${p.id === ME ? " (내 말)" : ""}${p.id === S.turn ? " (현재 차례)" : ""}`, title: p.name,
+    }, p.id === ME && "나")),
+    hidden.length > 0 && h("span", { class: "token-count", title: otherNames, role: "img",
+      "aria-label": `외 ${hidden.length}명 ${otherNames}` }, `+${hidden.length}`),
   );
 }
 
@@ -562,7 +563,14 @@ function boardView(m) {
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("h2", { id: "track-heading" }, heading),
-      h("span", { class: "track-location" },
+      h("button", {
+        type: "button", class: "track-location", title: "보드에서 내 말 찾기",
+        onclick: () => {
+          const tile = document.getElementById("my-board-space");
+          tile?.focus({ preventScroll: true });
+          tile?.scrollIntoView({ block: "center", inline: "nearest" });
+        },
+      },
         "내 위치 ", h("strong", {}, tiles[m.pos].label), ` · ${m.pos + 1} / ${spaces.length}칸`),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
@@ -575,8 +583,12 @@ function boardView(m) {
           const tokens = players.filter((p) => p.pos === i);
           const owner = fast && S.fastOwned[String(i)];
           const myDream = fast && type === "dream" && spaces[i].dream === m.dream;
+          const myPosition = i === m.pos;
           return h("li", {
-            class: `space sp-${type}` + (tokens.some((p) => p.id === S.turn) ? " here" : "") + (myDream ? " mydream" : ""),
+            id: myPosition ? "my-board-space" : null, tabindex: myPosition ? -1 : null,
+            "aria-current": myPosition ? "location" : null,
+            class: `space sp-${type}` + (tokens.some((p) => p.id === S.turn) ? " here" : "")
+              + (myPosition ? " my-position" : "") + (myDream ? " mydream" : ""),
             style: {
               "--tile-x": `${50 + 43.5 * Math.sin(angle)}%`, "--tile-y": `${50 - 43.5 * Math.cos(angle)}%`,
               "--tile-row": row, "--tile-col": col, "--compact-row": compactRow, "--compact-col": compactCol,
