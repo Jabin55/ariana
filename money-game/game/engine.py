@@ -336,13 +336,14 @@ class Room:
                       f"계약금 {won(card['down'])}, 월 {won(card['cf'])}).", "card")
         elif card["type"] == "split":
             for q in self.players:
-                if q.get("stocks", {}).get(card["symbol"]):
+                if q["track"] == "rat" and q.get("stocks", {}).get(card["symbol"]):
                     q["stocks"][card["symbol"]] *= 2
             self._log(card["text"], "card")
             self.phase = "end"
         elif card["type"] == "delist":
             for q in self.players:
-                q.get("stocks", {}).pop(card["symbol"], None)
+                if q["track"] == "rat":
+                    q.get("stocks", {}).pop(card["symbol"], None)
             self._log(card["text"], "bad")
             self.phase = "end"
 
@@ -385,7 +386,7 @@ class Room:
         self._log(f"{p['name']} 님이 사지 않고 넘겼어요.")
 
     def _a_sell_stock(self, p, a, is_host):
-        if self.status != "playing" or self.phase not in ("deal", "dealDone") or not self.card \
+        if self.status != "playing" or p["track"] != "rat" or self.phase not in ("deal", "dealDone") or not self.card \
                 or self.card["type"] != "stock":
             raise GameError("지금은 주식을 팔 수 없어요. 주식 카드가 나왔을 때 팔 수 있어요.")
         sym = self.card["symbol"]
@@ -410,7 +411,7 @@ class Room:
         self.card = card
         self._log(f"시장 소식: {card['text']}", "card")
         if card["type"] == "boost":
-            for q in self.players:
+            for q in (player for player in self.players if player["track"] == "rat"):
                 for asset in q.get("assets", []):
                     if asset["kind"] == card["kind"]:
                         asset["cf"] += card["amount"]
@@ -425,7 +426,7 @@ class Room:
 
     def _a_sell_asset(self, p, a, is_host):
         c = self.card
-        if self.status != "playing" or self.phase != "market" or not c or c["type"] != "offer":
+        if self.status != "playing" or p["track"] != "rat" or self.phase != "market" or not c or c["type"] != "offer":
             raise GameError("지금은 자산을 팔 수 없어요. 시장 카드에 매수 제안이 나왔을 때 팔 수 있어요.")
         asset = next((x for x in p.get("assets", []) if x["id"] == a.get("asset")), None)
         if asset is None or asset["kind"] != c["kind"]:
@@ -527,11 +528,11 @@ class Room:
                 p["track"] = "fast"
                 p["pos"] = 0
                 p["fast"] = {"cf": start_cf, "start": start_cf, "invests": []}
-                p["cash"] += start_cf
+                p["cash"] = start_cf
                 p["charityTurns"] = 0
                 p["skipTurns"] = 0
-                self._log(f"🎉 {p['name']} 님이 월급 트랙을 탈출해 자유 트랙에 올라섰어요! "
-                          f"자유 현금흐름 {won(start_cf)}을 받았어요.", "win")
+                self._log(f"🎉 {p['name']} 님이 쥐경주를 탈출했어요! "
+                          f"패스트트랙 시작 현금은 {won(start_cf)}입니다.", "win")
                 if self.current is p and self.phase not in ("roll",):
                     self.card = None
                     self.phase = "end"
@@ -552,14 +553,14 @@ class Room:
             self._log(f"{p['name']} 님이 {steps}칸 움직여 자유 월급날에 도착했어요.")
         elif sp["type"] in ("invest", "venture"):
             owner = self.fast_owned.get(p["pos"])
-            if owner and sp["type"] == "invest":
+            if owner:
                 self._log(f"{p['name']} 님이 {sp['name']}에 도착했지만 이미 "
                           f"{self.get(owner)['name']} 님 소유예요.")
             else:
                 self._log(f"{p['name']} 님이 {sp['name']}에 도착했어요 (투자금 {won(sp['cost'])}).", "card")
                 self.phase = "fastAction"
         elif sp["type"] == "dream":
-            dream = next(d for d in D.DREAMS if d["id"] == sp["dream"])
+            dream = D.DREAMS_BY_ID[sp["dream"]]
             self.card["name"] = dream["name"]
             self.card["cost"] = dream["cost"]
             if p["dream"] == sp["dream"]:
@@ -568,7 +569,7 @@ class Room:
             else:
                 self._log(f"{p['name']} 님이 '{dream['name']}' 칸에 도착했어요. 내 꿈이 아니라 지나갑니다.")
         elif sp["type"] == "crisis":
-            loss = p["cash"] // 2 if sp["effect"] == "half" else p["cash"] // 4
+            loss = p["cash"] // 2
             p["cash"] -= loss
             self._log(f"{p['name']} 님 위기: {sp['name']}! 현금 {won(loss)}을 잃었어요.", "bad")
 
@@ -576,6 +577,7 @@ class Room:
         fast = p["fast"]
         fast["cf"] += card["cf"]
         fast["invests"].append({"name": card["name"], "gain": card["cf"], "total": fast["cf"]})
+        self.fast_owned[card["pos"]] = p["id"]
 
     def _a_fast_buy(self, p, a, is_host):
         self._need_turn(p, "fastAction")
@@ -585,7 +587,6 @@ class Room:
         p["cash"] -= c["cost"]
         if c["type"] == "invest":
             self._add_fast_investment(p, c)
-            self.fast_owned[c["pos"]] = p["id"]
             self._log(f"{p['name']} 님이 {c['name']}에 투자했어요! 자유 현금흐름 +{won(c['cf'])}.", "buy")
         elif c["type"] == "venture":
             roll = self.rng.randint(1, 6)

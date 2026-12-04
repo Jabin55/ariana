@@ -40,6 +40,8 @@ def play_turn(room, rng):
                 room.act(pid, {"type": "pass"})
         elif ph == "dealDone":
             for q in room.players:
+                if q["track"] != "rat":
+                    continue
                 have = q.get("stocks", {}).get(room.card["symbol"], 0)
                 if have and room.card["price"] >= 4:
                     room.act(q["id"], {"type": "sellStock", "qty": have})
@@ -48,6 +50,8 @@ def play_turn(room, rng):
             c = room.card
             if c["type"] == "offer":
                 for q in list(room.players):
+                    if q["track"] != "rat":
+                        continue
                     for a in [a for a in q.get("assets", []) if a["kind"] == c["kind"]]:
                         if room.phase == "market" and c["price"] - a["mortgage"] > 0:
                             room.act(q["id"], {"type": "sellAsset", "asset": a["id"]})
@@ -65,7 +69,10 @@ def play_turn(room, rng):
             for key, loan in list(p["loans"].items()) if p["track"] == "rat" else []:
                 if p["cash"] > loan["debt"] + 500:
                     room.act(pid, {"type": "repay", "loan": key})
-            room.act(pid, {"type": "endTurn"})
+                    if room.status != "playing" or p["track"] != "rat":
+                        break
+            if room.status == "playing":
+                room.act(pid, {"type": "endTurn"})
         if room.status != "playing" or room.current["id"] != pid or room.log[-1]["k"] == "turn":
             return
     raise AssertionError(f"차례가 끝나지 않음: phase={room.phase}")
@@ -110,8 +117,9 @@ def test_buy_asset_with_auto_loan_and_escape_mode():
     room.card = dict(D.BIG_DEALS[0], deck="big")
     room.act(p["id"], {"type": "buy"})
     card = D.BIG_DEALS[0]
-    assert p["bankLoan"] == card["down"] - 100  # 모자란 만큼 100 단위로 빌림
-    assert p["cash"] == 0
+    shortfall = card["down"] - 100
+    assert p["bankLoan"] == 2_940  # 부족한 2,900만원을 140만원 단위로 올림
+    assert p["cash"] == p["bankLoan"] - shortfall
     assert p["assets"][0]["mortgage"] == card["cost"] - card["down"]
     # 불로소득을 크게 만들면 탈출 → 승리
     p["assets"][0]["cf"] = total_expenses(p) + 1
@@ -145,10 +153,12 @@ def test_escape_to_fast_track_and_win_by_dream():
 def test_dream_options_match_fast_track_tiles():
     dreams = {dream["id"]: dream["cost"] for dream in D.DREAMS}
     dream_tiles = [tile["dream"] for tile in D.FAST_BOARD if tile["type"] == "dream"]
-    assert len(dream_tiles) == len(set(dream_tiles)) == len(dreams)
+    assert len(dream_tiles) == len(set(dream_tiles)) == len(dreams) == 23
+    assert len(D.FAST_BOARD) == 38
     assert set(dream_tiles) == dreams.keys()
-    assert dreams == {"spa_trip": 21_000, "ocean": 35_000, "world_golf": 42_000,
-                      "youth_space": 42_000, "forest": 42_000, "garden_house": 70_000}
+    assert all(dream["cost"] > 0 and any("가" <= c <= "힣" for c in dream["name"]) for dream in D.DREAMS)
+    assert dreams["spa_trip"] == 21_000 and dreams["ocean"] == 35_000
+    assert dreams["children_hospital"] == 70_000 and dreams["basketball_team"] == 38_500_000
 
 
 def test_fast_track_pays_rounded_income_and_wins_at_exact_goal():
@@ -156,28 +166,85 @@ def test_fast_track_pays_rounded_income_and_wins_at_exact_goal():
     p = room.current
     p["assets"].append({"id": 999, "kind": "multi", "name": "x", "cost": 1, "mortgage": 0, "cf": 10_010})
     room.phase = "end"
-    cash_before_escape = p["cash"]
+    p["cash"] = 9_999
     room.act(p["id"], {"type": "endTurn"})
     fast = p["fast"]
     assert fast["start"] == fast["cf"] == 1_008_000
-    assert p["cash"] - cash_before_escape == fast["start"]
+    assert p["cash"] == fast["start"]
 
     room.rng.randint = lambda a, b: 1
-    p["pos"] = 13  # Pass payday at 14 before landing at the hotel at 15.
+    p["pos"] = len(D.FAST_BOARD) - 1  # Pass the first payday.
     cash_before_move = p["cash"]
     room.act(p["id"], {"type": "roll"})
     assert p["cash"] - cash_before_move == fast["start"]
+    room.act(p["id"], {"type": "endTurn"})
+
+    hotel = next(i for i, tile in enumerate(D.FAST_BOARD) if tile.get("name") == "호텔 리모델링")
+    p["pos"] = (hotel - 2) % len(D.FAST_BOARD)
+    room.act(p["id"], {"type": "roll"})
     room.act(p["id"], {"type": "fastBuy"})
     assert room.status == "playing"
     assert fast["invests"][0] == {"name": "호텔 리모델링", "gain": 4_500, "total": 1_012_500}
 
     room.act(p["id"], {"type": "endTurn"})
-    p["pos"] = 7  # Land on the shopping mall at 9.
+    mall = next(i for i, tile in enumerate(D.FAST_BOARD) if tile.get("name") == "쇼핑몰 지분")
+    p["pos"] = (mall - 2) % len(D.FAST_BOARD)
     room.act(p["id"], {"type": "roll"})
     room.act(p["id"], {"type": "fastBuy"})
     assert fast["cf"] - fast["start"] == 7_000
     assert fast["invests"][1] == {"name": "쇼핑몰 지분", "gain": 2_500, "total": 1_015_000}
     assert room.status == "ended" and room.end_reason == "cashflow"
+
+
+def test_fast_venture_remains_open_until_first_success_and_crisis_costs_half():
+    room = make_room(n=1)
+    p = room.current
+    p["assets"].append({"id": 999, "kind": "multi", "name": "x", "cost": 1, "mortgage": 0, "cf": 10_000})
+    room.phase = "end"
+    room.act(p["id"], {"type": "endTurn"})
+    venture = next(i for i, tile in enumerate(D.FAST_BOARD) if tile["type"] == "venture")
+    cash_before_venture = p["cash"]
+    p["pos"] = venture - 1
+    room._move_fast(p, 1)
+    room.rng.randint = lambda a, b: 1
+    room.act(p["id"], {"type": "fastBuy"})
+    assert venture not in room.fast_owned
+    assert p["cash"] == cash_before_venture - D.FAST_BOARD[venture]["cost"]
+
+    p["pos"] = venture - 1
+    room._move_fast(p, 1)
+    room.rng.randint = lambda a, b: 6
+    room.act(p["id"], {"type": "fastBuy"})
+    assert room.fast_owned[venture] == p["id"]
+    p["pos"] = venture - 1
+    room._move_fast(p, 1)
+    assert room.phase == "end"
+
+    lawsuit = next(i for i, tile in enumerate(D.FAST_BOARD) if tile.get("name") == "소송")
+    p["pos"] = lawsuit - 1
+    p["cash"] = 100_000
+    room._move_fast(p, 1)
+    assert p["cash"] == 50_000
+
+
+def test_fast_track_players_cannot_sell_rat_track_holdings():
+    room = make_room(n=2)
+    rat, fast = room.players
+    fast["stocks"]["HB"] = 10
+    fast["assets"].append({"id": 99, "kind": "land", "name": "x", "cost": 1, "mortgage": 0, "cf": 10_000})
+    room.act(rat["id"], {"type": "borrow", "amount": D.BANK_UNIT})
+    assert fast["track"] == "fast"
+    cash = fast["cash"]
+
+    room.card = {"type": "stock", "symbol": "HB", "price": 5, "deck": "small"}
+    room.phase = "deal"
+    with pytest.raises(GameError):
+        room.act(fast["id"], {"type": "sellStock", "qty": 10})
+    room.card = {"type": "offer", "kind": "land", "price": 8000, "deck": "market"}
+    room.phase = "market"
+    with pytest.raises(GameError):
+        room.act(fast["id"], {"type": "sellAsset", "asset": 99})
+    assert fast["cash"] == cash
 
 
 def test_stock_sell_by_other_player_and_market_sale():
@@ -208,8 +275,10 @@ def test_repay_and_borrow():
     pay = p["loans"]["car"]["pay"]
     room.act(p["id"], {"type": "repay", "loan": "car"})
     assert total_expenses(p) == before - pay
-    room.act(p["id"], {"type": "borrow", "amount": 300})
-    assert p["bankLoan"] == 300 and total_expenses(p) == before - pay + 30
+    room.act(p["id"], {"type": "borrow", "amount": 420})
+    assert p["bankLoan"] == 420 and total_expenses(p) == before - pay + 42
+    room.act(p["id"], {"type": "repay", "loan": "bank", "amount": 140})
+    assert p["bankLoan"] == 280 and total_expenses(p) == before - pay + 28
     with pytest.raises(GameError):
         room.act(p["id"], {"type": "borrow", "amount": 150})
 

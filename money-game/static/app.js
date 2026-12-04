@@ -122,8 +122,11 @@ setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"type":"ping"}'); }
 function render() {
   const focus = document.activeElement && document.activeElement.id;
   const sel = focus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const dreamScroll = document.getElementById("dream-picker")?.scrollTop;
   $app.replaceChildren(!session ? homeView() : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
     : S.status === "lobby" ? lobbyView() : gameView());
+  const dreamPicker = document.getElementById("dream-picker");
+  if (dreamPicker && dreamScroll) dreamPicker.scrollTop = dreamScroll;
   if (focus) {
     const el = document.getElementById(focus);
     if (el) { el.focus(); try { el.setSelectionRange(...sel); } catch { /* number input */ } }
@@ -223,10 +226,12 @@ function lobbyView() {
       h("div", { class: "row", style: { marginTop: "8px" } }, hostClaim()),
     ),
     h("div", { class: "panel" },
-      h("h3", {}, "내 꿈 고르기"),
+      h("h3", {}, `내 꿈 고르기 (${META.dreams.length}개)`),
       h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
-      h("div", { class: "dreams" }, META.dreams.map((d) => h("button", {
-        class: "btn" + (m.dream === d.id ? " on" : ""), onclick: () => send("setDream", { dream: d.id }),
+      h("div", { id: "dream-picker", class: "dreams", role: "group", "aria-label": "선택할 수 있는 꿈" }, META.dreams.map((d) => h("button", {
+        id: `select-dream-${d.id}`,
+        class: "btn" + (m.dream === d.id ? " on" : ""), "aria-pressed": String(m.dream === d.id),
+        onclick: () => send("setDream", { dream: d.id }),
       }, h("div", {}, d.name), h("div", { class: "muted small" }, won(d.cost))))),
     ),
     h("div", { class: "panel mode" },
@@ -286,7 +291,7 @@ function perimeter(w, hgt) {
 
 function boardSpace(sp, fast) {
   if (!fast) return { type: sp, label: META.spaceNames[sp] };
-  const { type, name, cost, cf, need, effect } = sp;
+  const { type, name, cost, cf, need } = sp;
   switch (type) {
     case "payday": return { type, label: "자유 월급날" };
     case "invest": return { type, label: name, sub: `${won(cost)} · 월 +${won(cf)}` };
@@ -295,7 +300,7 @@ function boardSpace(sp, fast) {
       const d = dreamOf(sp.dream);
       return { type, label: `꿈: ${d.name}`, sub: won(d.cost) };
     }
-    case "crisis": return { type, label: `위기: ${name}`, sub: effect === "half" ? "현금 절반 잃음" : "현금 1/4 잃음" };
+    case "crisis": return { type, label: `위기: ${name}`, sub: "현금 절반 잃음" };
   }
 }
 
@@ -305,16 +310,19 @@ function boardView(m) {
   const spaces = fast ? META.fastBoard : META.ratBoard;
   const tiles = spaces.map((sp) => boardSpace(sp, fast));
   const players = S.players.filter((p) => (p.track || "rat") === track);
-  const compactRows = spaces.length / 2 - 2;
+  const slots = spaces.length + (spaces.length % 2);
+  const compactRows = slots / 2 - 2;
   const compactCells = perimeter(4, compactRows);
-  const fastCells = fast ? perimeter(6, 6) : null;
+  const wideColumns = Math.min(8, Math.floor(slots / 4) + 1);
+  const wideRows = slots / 2 + 2 - wideColumns;
+  const fastCells = fast ? perimeter(wideColumns, wideRows) : null;
   const heading = fast ? "패스트트랙" : "쥐경주";
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("h2", { id: "track-heading" }, heading),
       h("span", {}, "시계 방향으로 이동"),
     ),
-    h("div", { class: "track-board", style: { "--compact-rows": compactRows } },
+    h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
       h("div", { class: "track-hub" },
         h("span", {}, "내 위치"),
         h("strong", {}, tiles[m.pos].label),
@@ -413,8 +421,8 @@ function centerView(myTurn) {
   }
   out.push(cardView(c));
 
-  // 모든 사람이 할 수 있는 팔기
-  if (c && c.type === "stock" && ["deal", "dealDone"].includes(S.phase)) {
+  // 쥐경주에서 자기 차례가 아니어도 할 수 있는 팔기
+  if (m.track === "rat" && c && c.type === "stock" && ["deal", "dealDone"].includes(S.phase)) {
     const have = (m.stocks || {})[c.symbol] || 0;
     if (have > 0) {
       out.push(h("div", { class: "sellbox" },
@@ -425,7 +433,7 @@ function centerView(myTurn) {
             `${won((Number(inputs.sellQty) || have) * c.price)}에 팔기`))));
     }
   }
-  if (c && c.deck === "market" && c.type === "offer" && S.phase === "market") {
+  if (m.track === "rat" && c && c.deck === "market" && c.type === "offer" && S.phase === "market") {
     const mine = (m.assets || []).filter((a) => a.kind === c.kind);
     if (mine.length) {
       out.push(h("div", { class: "sellbox" }, h("h4", {}, "내 자산 팔기"),

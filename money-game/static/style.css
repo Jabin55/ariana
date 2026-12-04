@@ -76,7 +76,10 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .badge { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-weight: 600; }
 .badge.off { background: #f3f4f6; color: var(--muted); }
 .badge.fast { background: #fef3c7; color: #92400e; }
-.dreams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dreams {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  max-height: min(56vh, 28rem); overflow-y: auto; padding: 2px 6px 2px 2px;
+}
 .dreams button { text-align: left; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .dreams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .dreams button.on { border-color: var(--sp-dream); background: #fffbeb; box-shadow: inset 0 0 0 1px var(--sp-dream); }
@@ -150,8 +153,11 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .sp-dream { --tile-color: #f5d6a7; }
 .sp-crisis { --tile-color: #f4b9c9; }
 
-@container (min-width: 31rem) {
-  .track-fast .track-spaces { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(68px, auto)); gap: 6px; }
+@container (min-width: 40rem) {
+  .track-fast .track-spaces {
+    grid-template-columns: repeat(var(--wide-columns), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--wide-rows), minmax(68px, auto)); gap: 6px;
+  }
   .track-fast .space { grid-row: var(--tile-row); grid-column: var(--tile-col); padding: 7px 6px; }
 }
 @container (min-width: 40rem) {
@@ -248,6 +254,7 @@ dialog { border: none; border-radius: 16px; max-width: 680px; padding: 24px; box
 dialog::backdrop { background: rgba(15,23,42,.45); }
 dialog h3 { margin-top: 16px; }
 dialog li { margin-bottom: 6px; }
+#rules details { margin: 12px 0; }
 
 .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: grid; place-items: center; z-index: 20; padding: 16px; }
 .overlay .panel { max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; }

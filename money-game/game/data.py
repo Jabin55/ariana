@@ -32,8 +32,8 @@ JOBS = [
 
 LOAN_NAMES = {"house": "주택담보대출", "student": "학자금대출", "car": "자동차 할부", "card": "카드 할부"}
 
-BANK_UNIT = 100        # 은행 대출 단위
-BANK_RATE = 10         # 대출 100당 월 이자 10 (월 10%)
+BANK_UNIT = 140        # $1,000에 해당하는 대출 단위
+BANK_RATE = 14         # 대출 140만원당 월 이자 14만원 (월 10%)
 MAX_CHILDREN = 3
 CHARITY_TURNS = 3
 JOBLOSS_SKIP = 2
@@ -45,13 +45,31 @@ def _from_dollars(amount: int) -> int:
 
 
 DREAMS = [
-    {"id": "spa_trip", "name": "SOUTHEAST ASIA SPA & YOGA TRIP", "cost": _from_dollars(150_000)},
-    {"id": "ocean", "name": "SAVE THE OCEAN", "cost": _from_dollars(250_000)},
-    {"id": "world_golf", "name": "GOLF AROUND THE WORLD", "cost": _from_dollars(300_000)},
-    {"id": "youth_space", "name": "CULTURAL SPACE FOR YOUNG PEOPLE", "cost": _from_dollars(300_000)},
-    {"id": "forest", "name": "BUY A FOREST", "cost": _from_dollars(300_000)},
-    {"id": "garden_house", "name": "HOUSE WITH GARDEN", "cost": _from_dollars(500_000)},
+    {"id": "hawaii", "name": "하와이 섬 여행", "cost": _from_dollars(100_000)},
+    {"id": "spa_trip", "name": "동남아 스파·요가 여행", "cost": _from_dollars(150_000)},
+    {"id": "mini_farm", "name": "도심 미니 농장", "cost": _from_dollars(150_000)},
+    {"id": "yacht_racing", "name": "요트 경주", "cost": _from_dollars(150_000)},
+    {"id": "heliboard", "name": "뉴질랜드 헬기 스노보드", "cost": _from_dollars(200_000)},
+    {"id": "premier_league", "name": "프리미어리그 시즌권", "cost": _from_dollars(200_000)},
+    {"id": "mediterranean", "name": "지중해 전용 크루즈", "cost": _from_dollars(200_000)},
+    {"id": "peace_corps", "name": "자본가 평화봉사단", "cost": _from_dollars(200_000)},
+    {"id": "ocean", "name": "바다 살리기", "cost": _from_dollars(250_000)},
+    {"id": "epidemic_research", "name": "코로나19·감염병 연구센터", "cost": _from_dollars(250_000)},
+    {"id": "world_golf", "name": "세계 골프 여행", "cost": _from_dollars(300_000)},
+    {"id": "youth_space", "name": "청소년 문화 공간", "cost": _from_dollars(300_000)},
+    {"id": "forest", "name": "숲 구입", "cost": _from_dollars(300_000)},
+    {"id": "art_contest", "name": "예술 경연대회 후원", "cost": _from_dollars(300_000)},
+    {"id": "space_dinner", "name": "일론 머스크와 저녁 식사", "cost": _from_dollars(300_000)},
+    {"id": "power_of_five", "name": "5의 힘 캠페인", "cost": _from_dollars(300_000)},
+    {"id": "camper_tour", "name": "캠핑카로 세계 일주", "cost": _from_dollars(300_000)},
+    {"id": "kids_business", "name": "어린이 경영 학교", "cost": _from_dollars(300_000)},
+    {"id": "garden_house", "name": "정원이 있는 집", "cost": _from_dollars(500_000)},
+    {"id": "sports_car", "name": "페라리 구입", "cost": _from_dollars(650_000)},
+    {"id": "private_jet", "name": "전용 비행기 구입", "cost": _from_dollars(80_000_000)},
+    {"id": "basketball_team", "name": "미국 프로농구팀 인수", "cost": _from_dollars(275_000_000)},
+    {"id": "children_hospital", "name": "어린이병원", "cost": _from_dollars(500_000)},
 ]
+DREAMS_BY_ID = {dream["id"]: dream for dream in DREAMS}
 
 # ── 주식 종목 ───────────────────────────────────────────
 STOCKS = {
@@ -196,30 +214,38 @@ SPACE_NAMES = {
     "market": "시장", "child": "아기 탄생", "jobloss": "실직",
 }
 
-# ── 자유 트랙 (20칸) ────────────────────────────────────
-FAST_BOARD = [
+# ── 패스트트랙 ──────────────────────────────────────────
+_FAST_EVENTS = [
     {"type": "payday"},
     {"type": "invest", "name": "물류창고", "cost": 15000, "cf": 1200},
-    {"type": "dream", "dream": "spa_trip"},
-    {"type": "crisis", "name": "세무조사", "effect": "half"},
+    {"type": "crisis", "name": "세무조사"},
     {"type": "invest", "name": "수제맥주 양조장", "cost": 10000, "cf": 800},
-    {"type": "dream", "dream": "ocean"},
     {"type": "venture", "name": "바이오 벤처", "cost": 5000, "need": 5, "cf": 5000},
     {"type": "payday"},
-    {"type": "dream", "dream": "world_golf"},
     {"type": "invest", "name": "쇼핑몰 지분", "cost": 30000, "cf": 2500},
-    {"type": "crisis", "name": "소송", "effect": "quarter"},
+    {"type": "crisis", "name": "소송"},
     {"type": "invest", "name": "태양광 발전소", "cost": 20000, "cf": 1600},
-    {"type": "dream", "dream": "youth_space"},
     {"type": "venture", "name": "영화 제작 투자", "cost": 10000, "need": 4, "cf": 2500},
     {"type": "payday"},
     {"type": "invest", "name": "호텔 리모델링", "cost": 50000, "cf": 4500},
-    {"type": "dream", "dream": "forest"},
     {"type": "invest", "name": "앱 스타트업 인수", "cost": 25000, "cf": 2200},
-    {"type": "dream", "dream": "garden_house"},
+    {"type": "payday"},
     {"type": "invest", "name": "골프 연습장", "cost": 12000, "cf": 900},
 ]
 
+
+def _build_fast_board():
+    """투자 및 월급날 사이에 모든 꿈 칸을 고르게 배치한다."""
+    board = []
+    for index, event in enumerate(_FAST_EVENTS):
+        board.append(event)
+        start = index * len(DREAMS) // len(_FAST_EVENTS)
+        end = (index + 1) * len(DREAMS) // len(_FAST_EVENTS)
+        board.extend({"type": "dream", "dream": dream["id"]} for dream in DREAMS[start:end])
+    return board
+
+
+FAST_BOARD = _build_fast_board()
 FAST_ROUND_UNIT = _from_dollars(1_000)   # 진입 시 불로소득의 반올림 단위
 FAST_MULTIPLIER = 100
 FAST_GOAL = _from_dollars(50_000)       # 초기 현금흐름에서 이만큼 늘리면 승리
