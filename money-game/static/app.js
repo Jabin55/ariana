@@ -1,5 +1,5 @@
 "use strict";
-/* 월급 탈출 — 화면. 서버가 보내 주는 상태를 그대로 그리고, 버튼을 누르면 행동을 서버로 보낸다. */
+/* 월급쟁이 탈출 — 화면. 서버가 보내 주는 상태를 그대로 그리고, 버튼을 누르면 행동을 서버로 보낸다. */
 
 const $app = document.getElementById("app");
 const SESSION_KEY = "salary-escape-session";
@@ -239,14 +239,14 @@ function homeView() {
   });
   return h("div", { class: "home" },
     h("header", {},
-      h("h1", {}, "월급 ", h("span", {}, "탈출")),
+      h("h1", {}, "월급쟁이 ", h("span", {}, "탈출")),
       h("p", { class: "lead" }, "불로소득이 지출을 넘어서는 순간, 쳇바퀴에서 벗어난다! 친구들과 함께하는 현금흐름 보드게임"),
     ),
     h("div", { class: "cards" },
       h("form", { class: "panel", onsubmit: create },
         h("h2", {}, "방 만들기"),
         h("label", { for: "roomName" }, "방 이름"),
-        input("roomName", { placeholder: "예: 친구들과 월급 탈출", maxlength: 40, required: true }),
+        input("roomName", { placeholder: "예: 친구들과 월급쟁이 탈출", maxlength: 40, required: true }),
         h("fieldset", { class: "mode" }, h("legend", {}, "게임 방식"),
           [["full", `꿈을 사거나 초기 현금흐름보다 ${won(META.fastGoal)} 이상 늘리면 승리해요.`],
            ["escape", "불로소득이 총지출을 넘으면 승리해요."]]

@@ -1,4 +1,4 @@
-"""월급 탈출 게임 서버.
+"""월급쟁이 탈출 게임 서버.
 
 실행:  uvicorn server:app --host 0.0.0.0 --port 8000   (money-game 폴더에서)
 
@@ -69,7 +69,7 @@ async def lifespan(app):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-app = FastAPI(title="월급 탈출", lifespan=lifespan)
+app = FastAPI(title="월급쟁이 탈출", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
