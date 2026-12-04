@@ -892,8 +892,9 @@ function flashOf(key) {
 // 바뀐 숫자 칸: 노란 표시 + 바뀐 양
 function figure(key, text, className = "") {
   const delta = flashOf(key);
-  return h("td", { class: className + (delta != null ? " flash" : "") }, text,
-    delta != null && delta !== 0 && h("span", { class: "delta " + cls(delta) }, ` (${signed(delta)})`));
+  // 바뀐 양은 원래 숫자 왼쪽에 붙여, 원래 숫자는 늘 같은 자리에 있게 한다.
+  return h("td", { class: className + (delta != null ? " flash" : "") },
+    delta != null && delta !== 0 && h("span", { class: "delta " + cls(delta) }, signed(delta)), text);
 }
 function ledgerPanel(m) {
   const entries = (m.ledger || []).slice().reverse();
@@ -937,10 +938,10 @@ function statement(m) {
     h("h3", {}, spectating() ? `${m.name} 님 재무제표` : "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
     // 현금과 월급날 받는 돈을 표의 한 행에 나란히 보여 준다. 가운데 세로선이 정확히 반(50:50)에 온다.
     h("dl", { class: "fs-summary" },
-      h("div", { class: flashOf("cash") != null ? "flash" : "" }, h("dt", {}, "현금"), h("dd", { class: "num" }, won(m.cash),
-        flashOf("cash") ? h("span", { class: "delta" }, ` ${signed(flashOf("cash"))}`) : null)),
-      h("div", { class: flashOf("cashflow") != null ? "flash" : "" }, h("dt", {}, "월급날 받는 돈"), h("dd", { class: "num " + cls(k.cashflow) }, signed(k.cashflow),
-        flashOf("cashflow") ? h("span", { class: "delta" }, ` ${signed(flashOf("cashflow"))}`) : null))),
+      h("div", { class: flashOf("cash") != null ? "flash" : "" }, h("dt", {}, "현금"), h("dd", { class: "num" },
+        flashOf("cash") ? h("span", { class: "delta" }, signed(flashOf("cash"))) : null, won(m.cash))),
+      h("div", { class: flashOf("cashflow") != null ? "flash" : "" }, h("dt", {}, "월급날 받는 돈"), h("dd", { class: "num " + cls(k.cashflow) }, 
+        flashOf("cashflow") ? h("span", { class: "delta" }, signed(flashOf("cashflow"))) : null, signed(k.cashflow)))),
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
   );

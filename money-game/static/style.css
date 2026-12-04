@@ -581,7 +581,7 @@ dialog li { margin-bottom: 6px; }
 /* ── 계산 과정 보여 주기 ── */
 @keyframes flash-row { from { background: #fde68a; } to { background: #fef9c3; } }
 .fs td.flash, .fs-summary > div.flash { animation: flash-row 1s ease-out; background: #fef9c3; }
-.fs .delta, .fs-summary .delta { font-size: .8em; font-weight: 700; color: #92400e; white-space: nowrap; }
+.fs .delta, .fs-summary .delta { font-size: .8em; font-weight: 700; color: #92400e; white-space: nowrap; margin-right: .5em; }
 .ledger-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 320px; overflow: auto; }
 .ledger-list li { padding: 8px 0; border-bottom: 1px solid #f1ede5; font-size: 13px; }
 .ledger-title { overflow-wrap: anywhere; margin-bottom: 4px; }
