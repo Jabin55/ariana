@@ -2,32 +2,16 @@
 
 # ── 직업 ────────────────────────────────────────────────
 # pay: 월 상환액, debt: 남은 원금
+# 참고 카드 금액은 게임용 고정 환율(1달러 = 1,400원)로 환산했다.
 JOBS = [
     {"id": "nurse", "name": "간호사", "salary": 434, "tax": 84, "living": 84, "child": 28, "savings": 70,
      "loans": {"house": (56, 6580), "student": (14, 840), "car": (14, 700), "card": (28, 560)}},
-    {"id": "firefighter", "name": "소방관", "salary": 400, "tax": 62, "living": 95, "child": 25, "savings": 1000,
-     "loans": {"house": (75, 9500), "student": (0, 0), "car": (25, 1100), "card": (15, 500)}},
     {"id": "teacher", "name": "초등교사", "salary": 462, "tax": 70, "living": 98, "child": 28, "savings": 56,
      "loans": {"house": (70, 7000), "student": (14, 1680), "car": (14, 700), "card": (28, 560)}},
-    {"id": "busdriver", "name": "버스기사", "salary": 300, "tax": 40, "living": 80, "child": 20, "savings": 875,
-     "loans": {"house": (55, 7000), "student": (0, 0), "car": (15, 700), "card": (10, 350)}},
-    {"id": "developer", "name": "프로그래머", "salary": 650, "tax": 130, "living": 140, "child": 40, "savings": 1250,
-     "loans": {"house": (110, 15000), "student": (20, 2000), "car": (35, 1600), "card": (25, 900)}},
-    {"id": "pharmacist", "name": "약사", "salary": 780, "tax": 170, "living": 160, "child": 45, "savings": 1500,
-     "loans": {"house": (130, 18000), "student": (30, 3000), "car": (40, 1800), "card": (30, 1000)}},
-    {"id": "accountant", "name": "회계사", "salary": 700, "tax": 150, "living": 150, "child": 42, "savings": 1250,
-     "loans": {"house": (120, 16000), "student": (25, 2500), "car": (38, 1700), "card": (25, 900)}},
-    {"id": "designer", "name": "디자이너", "salary": 330, "tax": 48, "living": 90, "child": 22, "savings": 750,
-     "loans": {"house": (60, 7500), "student": (12, 1200), "car": (15, 700), "card": (18, 600)}},
-    {"id": "doctor", "name": "의사", "salary": 1300, "tax": 330, "living": 240, "child": 70, "savings": 1000,
-     "loans": {"house": (220, 30000), "student": (60, 6000), "car": (70, 3200), "card": (40, 1500)}},
-    {"id": "courier", "name": "택배기사", "salary": 280, "tax": 35, "living": 75, "child": 20, "savings": 750,
-     "loans": {"house": (50, 6500), "student": (0, 0), "car": (20, 900), "card": (10, 350)}},
-    {"id": "officer", "name": "행정 공무원", "salary": 340, "tax": 50, "living": 85, "child": 22, "savings": 1000,
-     "loans": {"house": (62, 8000), "student": (8, 800), "car": (17, 750), "card": (12, 400)}},
+    {"id": "doctor", "name": "의사", "salary": 1848, "tax": 448, "living": 280, "child": 98, "savings": 490,
+     "loans": {"house": (266, 28280), "student": (98, 21000), "car": (42, 2660), "card": (28, 1400)}},
     {"id": "pilot", "name": "항공기 조종사", "salary": 1330, "tax": 280, "living": 280, "child": 56, "savings": 350,
      "loans": {"house": (140, 12600), "student": (0, 0), "car": (42, 2100), "card": (98, 3080)}},
-    # 추가 직업의 달러 금액은 게임용 고정 환율(1달러 = 1,400원)로 환산했다.
     {"id": "lawyer", "name": "변호사", "salary": 1050, "tax": 252, "living": 210, "child": 56, "savings": 280,
      "loans": {"house": (154, 16100), "student": (42, 10920), "car": (28, 1540), "card": (28, 980)}},
     {"id": "mechanic", "name": "정비공", "salary": 280, "tax": 56, "living": 56, "child": 14, "savings": 98,
