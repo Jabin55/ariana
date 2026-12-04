@@ -450,7 +450,6 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .fs tr.total td { font-weight: 800; border-bottom: 2px solid var(--line); }
 .fs tr.sub td:first-child { padding-left: 12px; color: var(--muted); }
 .fs .section { font-size: 12px; font-weight: 700; color: var(--muted); margin: 12px 0 4px; letter-spacing: .5px; }
-.fs .section.section-title { font-size: 1.17em; letter-spacing: 0; margin: 16px 0 6px; }
 .fs-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-items: start; }
 .fs-cols .fs-col { min-width: 0; }
 .fs-cols td:first-child { word-break: keep-all; overflow-wrap: break-word; }

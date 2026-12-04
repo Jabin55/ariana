@@ -809,7 +809,7 @@ function statement(m) {
   const pct = k.expenses ? Math.min(100, (k.passive / k.expenses) * 100) : 0;
   const assetRows = (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", { class: cls(a.cf) }, signed(a.cf))));
   const loanRows = Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" }, h("td", {}, META.loanNames[key]), h("td", {}, won(l.pay))));
-  return h("div", { class: "panel fs" },
+  const summaryPanel = h("div", { class: "panel fs" },
     h("h3", {}, "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
     h("div", { class: "row", style: { justifyContent: "space-between" } },
       h("div", {}, h("div", { class: "muted small" }, "현금"), h("div", { class: "bigcash num" }, won(m.cash))),
@@ -817,7 +817,10 @@ function statement(m) {
         h("div", { class: "bigcash num " + cls(k.cashflow) }, signed(k.cashflow)))),
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
-    h("div", { class: "section section-title" }, "손익계산서 (한 달)"),
+  );
+  // 손익계산서와 대차대조표는 '은행'처럼 각각 따로 된 칸으로 보여 준다.
+  const incomePanel = h("section", { class: "panel fs", "aria-labelledby": "income-heading" },
+    h("h3", { id: "income-heading" }, "손익계산서 (한 달)"),
     h("div", { class: "fs-cols" },
       h("table", { class: "fs-col", "aria-label": "수입" },
         h("tr", {}, h("td", {}, "월급"), h("td", {}, won(m.salary))),
@@ -835,7 +838,9 @@ function statement(m) {
         h("tr", { class: "total" }, h("td", {}, "총지출"), h("td", {}, won(k.expenses))),
       ),
     ),
-    h("div", { class: "section section-title" }, "대차대조표"),
+  );
+  const balancePanel = h("section", { class: "panel fs", "aria-labelledby": "balance-heading" },
+    h("h3", { id: "balance-heading" }, "대차대조표"),
     h("div", { class: "fs-cols" },
       h("table", { class: "fs-col", "aria-label": "자산" },
         h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "자산"))),
@@ -854,6 +859,7 @@ function statement(m) {
       ),
     ),
   );
+  return [summaryPanel, incomePanel, balancePanel];
 }
 
 function bankView(m) {
