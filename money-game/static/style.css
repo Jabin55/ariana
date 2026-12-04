@@ -389,6 +389,27 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   }
   .track-fast .space { grid-row: var(--tile-row); grid-column: var(--tile-col); }
 }
+/* 패스트트랙 재무 칸은 넓은 화면에서만 보드 안(주사위 아래)에 보이고, 그때는 오른쪽 칸을 비운다. */
+.hub-statement { display: none; min-width: 0; }
+.hub-statement .fs { box-shadow: none; }
+@media (min-width: 891px) {
+  .game-fast { grid-template-columns: clamp(174px, 16vw, 248px) minmax(0, 1fr); grid-template-areas: "players board"; }
+  .game-fast .side { display: none; }
+  .game-fast .hub-statement { display: block; }
+}
+@container (min-width: 40rem) {
+  /* 가운데 공간을 보드 칸 격자 안에 넣어, 내용이 길어지면 보드도 함께 길어지게 한다. */
+  .game-fast .track-fast .track-board {
+    display: grid; gap: 6px;
+    grid-template-columns: repeat(var(--wide-columns), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--wide-rows), minmax(68px, auto));
+  }
+  .game-fast .track-fast .track-spaces { display: contents; }
+  .game-fast .track-fast .track-hub {
+    position: static; transform: none; width: auto; margin: 4px;
+    grid-row: 2 / -2; grid-column: 2 / -2; grid-template-rows: 46px auto auto; align-content: start;
+  }
+}
 @container (min-width: 40rem) {
   .track-rat .track-board { aspect-ratio: 1; }
   .track-rat .track-board::before {

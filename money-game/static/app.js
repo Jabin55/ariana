@@ -507,7 +507,8 @@ function gameView() {
       S.status === "ended" && endHidden && h("button", { class: "btn tiny", onclick: () => { endHidden = false; render(); } }, "순위 보기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
     ),
-    h("div", { class: "game" },
+    // 패스트트랙: 넓은 화면에서는 오른쪽 재무 칸을 빼고, 그 정보를 보드 안 주사위 아래로 옮겨 보드를 넓게 쓴다.
+    h("div", { class: "game" + (m.track === "fast" ? " game-fast" : "") },
       playerCardsView(),
       boardView(m, myTurn),
       h("div", { class: "side" },
@@ -518,6 +519,11 @@ function gameView() {
     S.status === "ended" && !endHidden && endOverlay(),
   );
 }
+
+// 이 너비 이상이면 패스트트랙 재무 칸을 보드 안에 넣고 보드를 가로로 넓게 펼친다 (style.css의 같은 숫자와 맞출 것).
+const WIDE_FAST = matchMedia("(min-width: 891px)");
+const WIDER_FAST = matchMedia("(min-width: 1280px)");  // 이보다 넓으면 가로 12칸, 아니면 10칸
+for (const query of [WIDE_FAST, WIDER_FAST]) query.addEventListener("change", () => { if (S && S.status !== "lobby") render(); });
 
 function perimeter(w, hgt) {
   const cells = [];
@@ -580,7 +586,9 @@ function boardView(m, myTurn) {
   const slots = spaces.length + (spaces.length % 2);
   const compactRows = slots / 2 - 2;
   const compactCells = perimeter(4, compactRows);
-  const wideColumns = Math.min(8, Math.floor(slots / 4) + 1);
+  // 패스트트랙을 넓게 펼칠 때(오른쪽 재무 칸이 보드 안으로 들어간 화면)는 가로 칸을 더 많이 둔다.
+  const wideColumns = fast && WIDE_FAST.matches ? Math.min(WIDER_FAST.matches ? 12 : 10, Math.floor(slots / 2) - 2)
+    : Math.min(8, Math.floor(slots / 4) + 1);
   const wideRows = slots / 2 + 2 - wideColumns;
   const fastCells = fast ? perimeter(wideColumns, wideRows) : null;
   const heading = fast ? "패스트트랙" : "쳇바퀴";
@@ -616,6 +624,7 @@ function boardView(m, myTurn) {
           id: "board-activity", class: "center", tabindex: 0, "aria-label": "카드와 차례 진행",
           "data-activity-key": [S.code, S.turn, S.rollId, S.phase].join(":"),
         }, centerView(myTurn)),
+        fast && h("div", { class: "hub-statement" }, fastStatement(m)),
       ),
       h("ol", { class: "track-spaces", role: "list", "aria-label": `${heading} 칸 순서` },
         tiles.map(({ type, label, sub }, i) => {
