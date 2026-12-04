@@ -39,13 +39,18 @@ CHARITY_TURNS = 3
 JOBLOSS_SKIP = 2
 
 # ── 꿈 ─────────────────────────────────────────────────
+def _from_dollars(amount: int) -> int:
+    """참고 보드의 달러 금액을 게임용 환율로 만원 단위로 환산한다."""
+    return amount * 1400 // 10000
+
+
 DREAMS = [
-    {"id": "world", "name": "세계 일주", "cost": 20000},
-    {"id": "farm", "name": "시골 전원주택", "cost": 30000},
-    {"id": "yacht", "name": "요트 구입", "cost": 50000},
-    {"id": "space", "name": "우주 여행", "cost": 60000},
-    {"id": "fund", "name": "장학재단 설립", "cost": 80000},
-    {"id": "museum", "name": "미술관 개관", "cost": 100000},
+    {"id": "spa_trip", "name": "SOUTHEAST ASIA SPA & YOGA TRIP", "cost": _from_dollars(150_000)},
+    {"id": "ocean", "name": "SAVE THE OCEAN", "cost": _from_dollars(250_000)},
+    {"id": "world_golf", "name": "GOLF AROUND THE WORLD", "cost": _from_dollars(300_000)},
+    {"id": "youth_space", "name": "CULTURAL SPACE FOR YOUNG PEOPLE", "cost": _from_dollars(300_000)},
+    {"id": "forest", "name": "BUY A FOREST", "cost": _from_dollars(300_000)},
+    {"id": "garden_house", "name": "HOUSE WITH GARDEN", "cost": _from_dollars(500_000)},
 ]
 
 # ── 주식 종목 ───────────────────────────────────────────
@@ -195,25 +200,26 @@ SPACE_NAMES = {
 FAST_BOARD = [
     {"type": "payday"},
     {"type": "invest", "name": "물류창고", "cost": 15000, "cf": 1200},
-    {"type": "dream", "dream": "world"},
+    {"type": "dream", "dream": "spa_trip"},
     {"type": "crisis", "name": "세무조사", "effect": "half"},
     {"type": "invest", "name": "수제맥주 양조장", "cost": 10000, "cf": 800},
-    {"type": "dream", "dream": "farm"},
+    {"type": "dream", "dream": "ocean"},
     {"type": "venture", "name": "바이오 벤처", "cost": 5000, "need": 5, "cf": 5000},
     {"type": "payday"},
-    {"type": "dream", "dream": "yacht"},
+    {"type": "dream", "dream": "world_golf"},
     {"type": "invest", "name": "쇼핑몰 지분", "cost": 30000, "cf": 2500},
     {"type": "crisis", "name": "소송", "effect": "quarter"},
     {"type": "invest", "name": "태양광 발전소", "cost": 20000, "cf": 1600},
-    {"type": "dream", "dream": "space"},
+    {"type": "dream", "dream": "youth_space"},
     {"type": "venture", "name": "영화 제작 투자", "cost": 10000, "need": 4, "cf": 2500},
     {"type": "payday"},
     {"type": "invest", "name": "호텔 리모델링", "cost": 50000, "cf": 4500},
-    {"type": "dream", "dream": "fund"},
+    {"type": "dream", "dream": "forest"},
     {"type": "invest", "name": "앱 스타트업 인수", "cost": 25000, "cf": 2200},
-    {"type": "dream", "dream": "museum"},
+    {"type": "dream", "dream": "garden_house"},
     {"type": "invest", "name": "골프 연습장", "cost": 12000, "cf": 900},
 ]
 
-FAST_MULTIPLIER = 10    # 자유 트랙 진입 시 자유 현금흐름 = 불로소득 × 10
-FAST_GOAL = 3000        # 자유 현금흐름을 이만큼 늘리면 승리
+FAST_ROUND_UNIT = _from_dollars(1_000)   # 진입 시 불로소득의 반올림 단위
+FAST_MULTIPLIER = 100
+FAST_GOAL = _from_dollars(50_000)       # 초기 현금흐름에서 이만큼 늘리면 승리

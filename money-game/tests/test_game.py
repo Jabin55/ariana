@@ -126,7 +126,7 @@ def test_escape_to_fast_track_and_win_by_dream():
     room.phase = "end"
     room.act(p["id"], {"type": "endTurn"})
     assert p["track"] == "fast"
-    assert p["fast"]["cf"] == 10000 * D.FAST_MULTIPLIER
+    assert p["fast"]["cf"] == 994_000
     # 꿈 칸에 세워 놓고 사기
     idx = next(i for i, s in enumerate(D.FAST_BOARD) if s.get("dream") == p["dream"])
     room.turn = room.players.index(p)
@@ -136,8 +136,48 @@ def test_escape_to_fast_track_and_win_by_dream():
     room.act(p["id"], {"type": "roll"})
     assert room.phase == "fastAction"
     p["cash"] = 10 ** 7
+    price = next(d["cost"] for d in D.DREAMS if d["id"] == p["dream"])
     room.act(p["id"], {"type": "fastBuy"})
     assert room.status == "ended" and room.end_reason == "dream"
+    assert p["cash"] == 10 ** 7 - price
+
+
+def test_dream_options_match_fast_track_tiles():
+    dreams = {dream["id"]: dream["cost"] for dream in D.DREAMS}
+    dream_tiles = [tile["dream"] for tile in D.FAST_BOARD if tile["type"] == "dream"]
+    assert len(dream_tiles) == len(set(dream_tiles)) == len(dreams)
+    assert set(dream_tiles) == dreams.keys()
+    assert dreams == {"spa_trip": 21_000, "ocean": 35_000, "world_golf": 42_000,
+                      "youth_space": 42_000, "forest": 42_000, "garden_house": 70_000}
+
+
+def test_fast_track_pays_rounded_income_and_wins_at_exact_goal():
+    room = make_room(n=1, mode="full")
+    p = room.current
+    p["assets"].append({"id": 999, "kind": "multi", "name": "x", "cost": 1, "mortgage": 0, "cf": 10_010})
+    room.phase = "end"
+    cash_before_escape = p["cash"]
+    room.act(p["id"], {"type": "endTurn"})
+    fast = p["fast"]
+    assert fast["start"] == fast["cf"] == 1_008_000
+    assert p["cash"] - cash_before_escape == fast["start"]
+
+    room.rng.randint = lambda a, b: 1
+    p["pos"] = 13  # Pass payday at 14 before landing at the hotel at 15.
+    cash_before_move = p["cash"]
+    room.act(p["id"], {"type": "roll"})
+    assert p["cash"] - cash_before_move == fast["start"]
+    room.act(p["id"], {"type": "fastBuy"})
+    assert room.status == "playing"
+    assert fast["invests"][0] == {"name": "호텔 리모델링", "gain": 4_500, "total": 1_012_500}
+
+    room.act(p["id"], {"type": "endTurn"})
+    p["pos"] = 7  # Land on the shopping mall at 9.
+    room.act(p["id"], {"type": "roll"})
+    room.act(p["id"], {"type": "fastBuy"})
+    assert fast["cf"] - fast["start"] == 7_000
+    assert fast["invests"][1] == {"name": "쇼핑몰 지분", "gain": 2_500, "total": 1_015_000}
+    assert room.status == "ended" and room.end_reason == "cashflow"
 
 
 def test_stock_sell_by_other_player_and_market_sale():

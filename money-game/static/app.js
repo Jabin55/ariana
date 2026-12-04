@@ -231,7 +231,7 @@ function lobbyView() {
     ),
     h("div", { class: "panel mode" },
       h("h3", {}, "게임 방식", !isHost() && h("span", { class: "muted small" }, " (방장이 정해요)")),
-      [["full", "패스트트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 패스트트랙에서 꿈을 이루거나 자유 현금흐름을 ${won(META.fastGoal)} 늘리면 승리`],
+      [["full", "패스트트랙까지 (긴 게임, 50분 이상)", `탈출한 뒤 내 꿈을 사거나 초기 현금흐름보다 ${won(META.fastGoal)} 이상 늘리면 승리`],
        ["escape", "먼저 탈출하면 승리 (짧은 게임, 20~30분)", "불로소득이 총지출보다 많아진 사람이 바로 승리. 수업 시간에 알맞아요."]]
         .map(([v, t, d]) => h("label", {},
           h("input", { type: "radio", name: "mode", checked: S.settings.mode === v, disabled: !isHost(), onchange: () => send("setSettings", { mode: v }) }),
@@ -559,18 +559,29 @@ function statement(m, myTurn) {
 function fastStatement(m) {
   const f = m.fast;
   const gain = f.cf - f.start;
+  const goal = f.start + META.fastGoal;
   const d = dreamOf(m.dream);
   return h("div", { class: "panel fs" },
     h("h3", {}, "패스트트랙", h("span", { class: "badge fast" }, "탈출 성공")),
     h("div", { class: "row", style: { justifyContent: "space-between" } },
       h("div", {}, h("div", { class: "muted small" }, "현금"), h("div", { class: "bigcash num" }, won(m.cash))),
       h("div", { style: { textAlign: "right" } }, h("div", { class: "muted small" }, "자유 현금흐름"), h("div", { class: "bigcash num pos" }, won(f.cf)))),
-    h("div", { class: "section" }, `승리 조건 1: 자유 현금흐름 +${won(META.fastGoal)} (지금 +${won(gain)})`),
+    h("div", { class: "section" }, `현금흐름 승리: 초기 수입에서 ${won(META.fastGoal)} 이상 늘리기`),
+    h("table", {}, h("tbody", {},
+      h("tr", {}, h("td", {}, "초기 패스트트랙 수입"), h("td", {}, won(f.start))),
+      h("tr", {}, h("td", {}, "투자로 늘어난 수입"), h("td", {}, signed(gain))),
+      h("tr", {}, h("td", {}, "승리에 필요한 수입"), h("td", {}, won(goal))),
+      h("tr", { class: "total" }, h("td", {}, "목표까지 남은 금액"), h("td", {}, won(Math.max(0, goal - f.cf)))),
+    )),
     h("div", { class: "progress gold" }, h("div", { style: { width: Math.min(100, (gain / META.fastGoal) * 100) + "%" } })),
-    h("div", { class: "section" }, `승리 조건 2: 내 꿈 '${d.name}' 칸에 도착해 ${won(d.cost)} 내기`),
+    h("div", { class: "section" }, `꿈 승리: '${d.name}' 칸에 도착해 ${won(d.cost)} 내기`),
     h("div", { class: "progress gold" }, h("div", { style: { width: Math.min(100, (m.cash / d.cost) * 100) + "%" } })),
-    h("div", { class: "section" }, "자유 트랙 투자"),
-    f.invests.length ? h("ul", {}, f.invests.map((n) => h("li", {}, n))) : h("p", { class: "muted small" }, "아직 없어요"),
+    h("div", { class: "section" }, "패스트트랙 투자 기록"),
+    f.invests.length ? h("table", { class: "investments", "aria-label": "패스트트랙 투자 기록" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "투자"), h("th", { scope: "col" }, "수입 증가"), h("th", { scope: "col" }, "투자 후 수입"))),
+      h("tbody", {}, f.invests.map(({ name, gain, total }) =>
+        h("tr", {}, h("td", {}, name), h("td", {}, signed(gain)), h("td", {}, won(total))))),
+    ) : h("p", { class: "muted small" }, "아직 없어요"),
   );
 }
 

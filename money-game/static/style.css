@@ -76,8 +76,9 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .badge { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-weight: 600; }
 .badge.off { background: #f3f4f6; color: var(--muted); }
 .badge.fast { background: #fef3c7; color: #92400e; }
-.dreams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.dreams button { text-align: left; }
+.dreams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dreams button { text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .dreams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .dreams button.on { border-color: var(--sp-dream); background: #fffbeb; box-shadow: inset 0 0 0 1px var(--sp-dream); }
 .mode label { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; cursor: pointer; }
 
@@ -204,6 +205,8 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .fs table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fs td { padding: 3px 0; border-bottom: 1px solid #f1ede5; }
 .fs td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fs .investments th { text-align: left; }
+.fs .investments th:not(:first-child), .fs .investments td:not(:first-child) { text-align: right; white-space: nowrap; }
 .fs tr.total td { font-weight: 800; border-bottom: 2px solid var(--line); }
 .fs tr.sub td:first-child { padding-left: 12px; color: var(--muted); }
 .fs .section { font-size: 12px; font-weight: 700; color: var(--muted); margin: 12px 0 4px; letter-spacing: .5px; }
@@ -243,6 +246,7 @@ details summary { cursor: pointer; font-weight: 700; }
 
 dialog { border: none; border-radius: 16px; max-width: 680px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
 dialog::backdrop { background: rgba(15,23,42,.45); }
+dialog h3 { margin-top: 16px; }
 dialog li { margin-bottom: 6px; }
 
 .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: grid; place-items: center; z-index: 20; padding: 16px; }

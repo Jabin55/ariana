@@ -521,7 +521,9 @@ class Room:
                               f"총지출 {won(total_expenses(p))}", "win")
                     self._finish(p, "escape")
                     return
-                start_cf = passive_income(p) * D.FAST_MULTIPLIER
+                unit = D.FAST_ROUND_UNIT
+                rounded_passive = (passive_income(p) + unit // 2) // unit * unit
+                start_cf = rounded_passive * D.FAST_MULTIPLIER
                 p["track"] = "fast"
                 p["pos"] = 0
                 p["fast"] = {"cf": start_cf, "start": start_cf, "invests": []}
@@ -570,6 +572,11 @@ class Room:
             p["cash"] -= loss
             self._log(f"{p['name']} 님 위기: {sp['name']}! 현금 {won(loss)}을 잃었어요.", "bad")
 
+    def _add_fast_investment(self, p, card):
+        fast = p["fast"]
+        fast["cf"] += card["cf"]
+        fast["invests"].append({"name": card["name"], "gain": card["cf"], "total": fast["cf"]})
+
     def _a_fast_buy(self, p, a, is_host):
         self._need_turn(p, "fastAction")
         c = self.card
@@ -577,8 +584,7 @@ class Room:
             raise GameError(f"현금이 부족해요. {won(c['cost'])}이 필요해요.")
         p["cash"] -= c["cost"]
         if c["type"] == "invest":
-            p["fast"]["cf"] += c["cf"]
-            p["fast"]["invests"].append(c["name"])
+            self._add_fast_investment(p, c)
             self.fast_owned[c["pos"]] = p["id"]
             self._log(f"{p['name']} 님이 {c['name']}에 투자했어요! 자유 현금흐름 +{won(c['cf'])}.", "buy")
         elif c["type"] == "venture":
@@ -587,8 +593,7 @@ class Room:
             self.roll_id += 1
             c["roll"] = roll
             if roll >= c["need"]:
-                p["fast"]["cf"] += c["cf"]
-                p["fast"]["invests"].append(c["name"])
+                self._add_fast_investment(p, c)
                 self._log(f"{p['name']} 님 {c['name']} 성공! (주사위 {roll}) 자유 현금흐름 +{won(c['cf'])}.", "good")
             else:
                 self._log(f"{p['name']} 님 {c['name']} 실패… (주사위 {roll}, {c['need']} 이상 필요) "
@@ -599,7 +604,7 @@ class Room:
             return
         self.phase = "end"
         if p["fast"]["cf"] - p["fast"]["start"] >= D.FAST_GOAL:
-            self._log(f"🏆 {p['name']} 님이 자유 현금흐름을 {won(D.FAST_GOAL)} 넘게 늘려 승리했어요!", "win")
+            self._log(f"🏆 {p['name']} 님이 자유 현금흐름을 {won(D.FAST_GOAL)} 이상 늘려 승리했어요!", "win")
             self._finish(p, "cashflow")
 
     # 차례 넘기기
