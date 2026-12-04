@@ -161,17 +161,21 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .mode-detail { display: block; }
 
 /* ── 직업 뽑기 ── */
+.job-draw { max-width: 640px; }
 .job-panel { min-width: 0; padding: 24px; text-align: center; }
 .job-roster { min-width: 0; }
 .job-roster .plist li { flex-wrap: wrap; gap: 4px 8px; overflow-wrap: anywhere; }
 @media (min-width: 860px) {
   .job-draw {
-    max-width: 1500px; padding-inline: clamp(20px, 3vw, 44px);
-    grid-template-columns: minmax(0, 1fr) clamp(252px, 25vw, 380px);
-    gap: clamp(16px, 1.8vw, 26px); align-items: start;
+    max-width: 900px; grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 16px; align-items: start;
   }
 }
-.job-deck { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.job-deck {
+  --job-card-width: 128px;
+  position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, var(--job-card-width)));
+  justify-content: center; gap: 10px; margin-top: 18px;
+}
 .job-card {
   min-width: 0; min-height: 84px; padding: 0; border: 0; border-radius: 10px;
   background: transparent; color: var(--ink); perspective: 650px; cursor: pointer;
@@ -221,7 +225,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .job-draw .plist + .btn { margin-top: 12px; }
 @media (max-width: 520px) {
   .job-panel { padding: 16px; }
-  .job-deck { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .job-deck { grid-template-columns: repeat(3, minmax(0, var(--job-card-width))); gap: 8px; }
   .job-face { font-size: 13px; }
 }
 
