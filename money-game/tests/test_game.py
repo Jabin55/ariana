@@ -774,3 +774,26 @@ def test_dream_prices_for_jet_and_basketball_team():
     team = next(d for d in D.DREAMS if d["id"] == "basketball_team")
     assert jet["cost"] == 112_000      # 11억 2,000만원
     assert team["cost"] == 385_000     # 38억 5,000만원
+
+
+def test_ledger_records_what_changed_and_payday_shows_formula():
+    room = Room("LDGR", seed=3)
+    a = room.add_player("가")
+    room.add_player("나")
+    room.act(a["id"], {"type": "start"})
+    for i, q in enumerate(room.players):
+        room.act(q["id"], {"type": "pickJob", "slot": i})
+    for q in room.players:
+        room.act(q["id"], {"type": "confirmJob"})
+    p = room.current
+    assert p["ledger"] == []
+    room.payday = {"count": 2, "amount": 2 * monthly_cashflow(p)}
+    cash = p["cash"]
+    room.act(p["id"], {"type": "claimPayday"})
+    entry = p["ledger"][-1]
+    assert entry["n"] == 1 and "총수입" in entry["title"] and "× 2번" in entry["title"]
+    change = next(c for c in entry["changes"] if c["key"] == "cash")
+    assert change["delta"] == p["cash"] - cash and change["after"] == p["cash"]
+    room.act(p["id"], {"type": "borrow", "amount": D.BANK_UNIT})
+    keys = {c["key"] for c in p["ledger"][-1]["changes"]}
+    assert {"cash", "expenses", "cashflow", "debt"} <= keys and "passive" not in keys

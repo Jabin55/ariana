@@ -69,6 +69,26 @@ def monthly_cashflow(p) -> int:
     return total_income(p) - total_expenses(p)
 
 
+def total_debt(p) -> int:
+    return sum(l["debt"] for l in p["loans"].values()) + sum(a["mortgage"] for a in p["assets"]) + p["bankLoan"]
+
+
+# 거래 기록에 남길 숫자 (화면의 재무제표 이름과 같게)
+LEDGER_FIGURES = (
+    ("cash", "현금", lambda p: p["cash"]),
+    ("income", "총수입", total_income),
+    ("passive", "불로소득", passive_income),
+    ("expenses", "총지출", total_expenses),
+    ("cashflow", "월급날 받는 돈", monthly_cashflow),
+    ("debt", "부채", total_debt),
+)
+LEDGER_MAX = 40
+
+
+def ledger_figures(p) -> dict:
+    return {key: fn(p) for key, _, fn in LEDGER_FIGURES}
+
+
 class Room:
     def __init__(self, code: str, seed: int | None = None, *, name: str | None = None, mode: str = "full"):
         self.code = code
@@ -81,6 +101,7 @@ class Room:
         self.status = "lobby"          # lobby | drawing | playing | ended
         self.settings = {"mode": mode}
         self.log: list[dict] = []
+        self.log_count = 0             # 지금까지 남긴 기록 수 (log는 오래된 것부터 지워지므로 따로 센다)
         self.touched = time.time()
         self.version = 0
         self._next_asset = 1
@@ -163,6 +184,7 @@ class Room:
         return self.players[self.turn] if self.players else None
 
     def _log(self, text: str, kind: str = "info"):
+        self.log_count += 1
         self.log.append({"t": text, "k": kind})
         del self.log[:-LOG_MAX]
 
@@ -214,7 +236,7 @@ class Room:
                 "loans": {k: {"pay": pay, "debt": debt} for k, (pay, debt) in job["loans"].items() if debt > 0},
                 "bankLoan": 0, "assets": [], "stocks": {},
                 "pos": 0, "track": "rat", "charityTurns": 0, "skipTurns": 0,
-                "fast": None, "escaped": 0,
+                "fast": None, "escaped": 0, "ledger": [], "ledgerSeq": 0,
             })
             if not p["dream"]:
                 p["dream"] = self.rng.choice(D.DREAMS)["id"]
@@ -271,10 +293,41 @@ class Room:
         }.get(t)
         if handler is None:
             raise GameError("알 수 없는 행동이에요.")
+        before = self._ledger_snapshot()
+        log_start = self.log_count
         handler(p, a, is_host)
         self._check_escapes()
+        self._record_ledger(before, log_start)
         self.touched = time.time()
         self.version += 1
+
+    # ── 거래 기록: 한 행동으로 쳇바퀴 재무제표 숫자가 바뀌면 무엇이 얼마나 바뀌었는지 남긴다 ──
+    def _ledger_snapshot(self):
+        if self.status != "playing":
+            return {}
+        return {q["id"]: ledger_figures(q) for q in self.players if q.get("track") == "rat"}
+
+    def _record_ledger(self, before, log_start):
+        added = self.log_count - log_start
+        new_logs = [entry["t"] for entry in self.log[len(self.log) - added:]] if added else []
+        for q in self.players:
+            old = before.get(q["id"])
+            if old is None or "salary" not in q:
+                continue
+            now = ledger_figures(q) if q.get("track") == "rat" else None
+            if now is None:  # 쳇바퀴 탈출
+                continue
+            changes = [{"key": key, "label": label, "delta": now[key] - old[key], "after": now[key]}
+                       for key, label, _ in LEDGER_FIGURES if now[key] != old[key]]
+            if not changes:
+                continue
+            mine = [t for t in new_logs if q["name"] + " 님" in t and "칸 움직여" not in t]
+            mine.sort(key=lambda t: "빌렸어요" in t)  # 무엇을 했는지 먼저, 자동 대출은 뒤에
+            title = " · ".join(mine or [t for t in new_logs if "칸 움직여" not in t] or ["재무 변화"])
+            ledger = q.setdefault("ledger", [])
+            q["ledgerSeq"] = q.get("ledgerSeq", 0) + 1
+            ledger.append({"n": q["ledgerSeq"], "title": title, "changes": changes})
+            del ledger[:-LEDGER_MAX]
 
     # 대기실
     def _need_lobby(self):
@@ -377,9 +430,13 @@ class Room:
         if not self.payday or p["track"] != "rat":
             raise GameError("이번 차례에 받을 월급이 없어요.")
         amount = self.payday["amount"]
+        count = self.payday["count"]
+        before = p["cash"]
         self.payday = None
         p["cash"] += amount
-        self._log(f"{p['name']} 님이 월급 {won(amount)}을 받았어요.", "pay")
+        times = f" × {count}번" if count > 1 else ""
+        self._log(f"{p['name']} 님 월급날: 총수입 {won(total_income(p))} − 총지출 {won(total_expenses(p))}"
+                  f" = {won(monthly_cashflow(p))}{times} → 현금 {won(before)} + {won(amount)} = {won(p['cash'])}", "pay")
         self._settle_cash_shortfall(p)
 
     def _land_rat(self, p, space):

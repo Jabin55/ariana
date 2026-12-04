@@ -584,3 +584,20 @@ dialog li { margin-bottom: 6px; }
 .rank .n { font-weight: 800; width: 24px; text-align: center; }
 .conn { font-size: 12px; }
 .conn.bad { color: var(--bad); font-weight: 700; }
+
+/* ── 계산 과정 보여 주기 ── */
+@keyframes flash-row { from { background: #fde68a; } to { background: #fef9c3; } }
+.fs td.flash, .fs-summary > div.flash { animation: flash-row 1s ease-out; background: #fef9c3; }
+.fs .delta, .fs-summary .delta { font-size: .8em; font-weight: 700; color: #92400e; white-space: nowrap; }
+.ledger-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 320px; overflow: auto; }
+.ledger-list li { padding: 8px 0; border-bottom: 1px solid #f1ede5; font-size: 13px; }
+.ledger-title { overflow-wrap: anywhere; margin-bottom: 4px; }
+.ledger-changes { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { padding: 1px 7px; border-radius: 999px; background: #f3f4f6; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip.pos { background: #dcfce7; color: #166534; }
+.chip.neg { background: #fee2e2; color: #991b1b; }
+.buy-preview { padding: 8px 10px; border: 1px dashed #93c5fd; border-radius: 8px; background: #eff6ff; }
+.buy-preview table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 4px; }
+.buy-preview th { text-align: left; white-space: nowrap; padding: 2px 8px 2px 0; font-weight: 700; }
+.buy-preview td { padding: 2px 0; overflow-wrap: anywhere; }
+.buy-preview td:last-child { text-align: right; font-weight: 800; white-space: nowrap; padding-left: 6px; }

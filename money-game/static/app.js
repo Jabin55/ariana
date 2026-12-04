@@ -134,6 +134,7 @@ function connect() {
         m.state.players.find((p) => p.id === m.you)?.jobName;
       if (S?.code !== m.state.code || S?.stockTrade?.id !== m.state.stockTrade?.id) delete inputs.sellQty;
       stockSaleEndsAt = performance.now() + (m.state.stockTrade?.remainingMs || 0);
+      noteLedger(m.state, m.you);
       S = m.state; ME = m.you; render();
       if (revealJob) document.getElementById("confirm-job")?.focus();
     }
@@ -793,11 +794,13 @@ function centerView(myTurn) {
           h("button", { id: "buy-stock", class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
             q > 0 ? `사기 (${won(cost)}${loan > 0 ? `, 대출 ${won(loan)}` : ""})` : "사기"),
           h("button", { id: "pass-stock", class: "btn", onclick: () => send("pass") }, "안 사기"))),
-          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`));
+          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`),
+          q > 0 && buyPreview(m, cost, 0, 0, `${META.stocks[c.symbol]} ${q.toLocaleString()}주`));
       } else {
         A.push(h("div", { class: "row" },
           h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),
-          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
+          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")),
+          buyPreview(m, c.down, c.cf, c.cost - c.down, c.name));
       }
       break;
     case "dealDone": {
@@ -829,6 +832,67 @@ function centerView(myTurn) {
   return out;
 }
 
+// ── 계산 과정 보여 주기 ─────────────────────────────────
+// 내 재무제표 숫자가 바뀌면 바뀐 줄을 잠깐 노랗게 표시하고 옆에 바뀐 양(+300만원 등)을 붙인다.
+let flash = { key: null, changes: {}, until: 0 };
+function noteLedger(state, you) {
+  const mine = state.players?.find((p) => p.id === you);
+  const last = mine?.ledger?.at(-1);
+  const key = `${state.code}:${you}`;
+  if (!last) { flash = { key, seen: 0, changes: {}, until: 0 }; return; }
+  if (flash.key !== key) { flash = { key, seen: last.n, changes: {}, until: 0 }; return; }  // 새로고침 직후에는 표시 안 함
+  if (last.n <= flash.seen) return;
+  const changes = {};
+  for (const entry of mine.ledger.filter((e) => e.n > flash.seen)) {
+    for (const c of entry.changes) changes[c.key] = (changes[c.key] || 0) + c.delta;
+  }
+  flash = { key, seen: last.n, changes, until: performance.now() + FLASH_MS };
+  setTimeout(render, FLASH_MS + 50);
+}
+const FLASH_MS = 4000;
+function flashOf(key) {
+  if (performance.now() > flash.until || !(key in flash.changes)) return null;
+  return flash.changes[key];
+}
+// 바뀐 숫자 칸: 노란 표시 + 바뀐 양
+function figure(key, text, className = "") {
+  const delta = flashOf(key);
+  return h("td", { class: className + (delta != null ? " flash" : "") }, text,
+    delta != null && delta !== 0 && h("span", { class: "delta " + cls(delta) }, ` (${signed(delta)})`));
+}
+function ledgerPanel(m) {
+  const entries = (m.ledger || []).slice().reverse();
+  return h("section", { class: "panel fs ledger", "aria-labelledby": "ledger-heading" },
+    h("h3", { id: "ledger-heading" }, "거래 기록", h("span", { class: "muted small" }, "최근 것이 위")),
+    entries.length ? h("ol", { class: "ledger-list" }, entries.map((e) => h("li", {},
+      h("div", { class: "ledger-title" }, h("b", {}, `${e.n}. `), e.title),
+      h("div", { class: "ledger-changes" }, e.changes.map((c) =>
+        h("span", { class: "chip " + (c.key === "expenses" || c.key === "debt" ? cls(-c.delta) : cls(c.delta)) },
+          `${c.label} ${signed(c.delta)} → ${won(c.after)}`))),
+    ))) : h("p", { class: "muted small" }, "아직 돈이 오간 기록이 없어요."),
+  );
+}
+// 사기 전에: 사면 재무제표가 어떻게 바뀌는지 미리 보여 준다.
+function buyPreview(m, pay, cfGain, debtGain, what) {
+  const k = m.calc;
+  const short = Math.max(0, pay - m.cash);
+  const loan = short ? Math.ceil(short / META.bankUnit) * META.bankUnit : 0;
+  const interest = loan / META.bankUnit * META.bankRate;
+  const cashAfter = m.cash - pay + loan;
+  const rows = [
+    ["현금", `${won(m.cash)} − ${won(pay)}${loan ? ` + 대출 ${won(loan)}` : ""}`, won(cashAfter)],
+    cfGain && ["불로소득", `${won(k.passive)} + ${won(cfGain)}`, won(k.passive + cfGain)],
+    interest && ["총지출", `${won(k.expenses)} + 대출 이자 ${won(interest)}`, won(k.expenses + interest)],
+    (cfGain || interest) && ["월급날 받는 돈", `${signed(k.cashflow)} ${cfGain ? `+ ${won(cfGain)}` : ""}${interest ? ` − ${won(interest)}` : ""}`, signed(k.cashflow + cfGain - interest)],
+    (debtGain + loan) && ["부채", `+ ${won(debtGain + loan)}`, null],
+  ].filter(Boolean);
+  return h("div", { class: "buy-preview" },
+    h("div", { class: "small" }, h("b", {}, `${what}을(를) 사면 이렇게 바뀌어요`)),
+    h("table", {}, rows.map(([label, calc, after]) =>
+      h("tr", {}, h("th", { scope: "row" }, label), h("td", {}, calc), h("td", {}, after ? `= ${after}` : "")))),
+  );
+}
+
 function statement(m) {
   const k = m.calc;
   const pct = k.expenses ? Math.min(100, (k.passive / k.expenses) * 100) : 0;
@@ -838,8 +902,10 @@ function statement(m) {
     h("h3", {}, "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
     // 현금과 월급날 받는 돈을 표의 한 행에 나란히 보여 준다. 가운데 세로선이 정확히 반(50:50)에 온다.
     h("dl", { class: "fs-summary" },
-      h("div", {}, h("dt", {}, "현금"), h("dd", { class: "num" }, won(m.cash))),
-      h("div", {}, h("dt", {}, "월급날 받는 돈"), h("dd", { class: "num " + cls(k.cashflow) }, signed(k.cashflow)))),
+      h("div", { class: flashOf("cash") != null ? "flash" : "" }, h("dt", {}, "현금"), h("dd", { class: "num" }, won(m.cash),
+        flashOf("cash") ? h("span", { class: "delta" }, ` ${signed(flashOf("cash"))}`) : null)),
+      h("div", { class: flashOf("cashflow") != null ? "flash" : "" }, h("dt", {}, "월급날 받는 돈"), h("dd", { class: "num " + cls(k.cashflow) }, signed(k.cashflow),
+        flashOf("cashflow") ? h("span", { class: "delta" }, ` ${signed(flashOf("cashflow"))}`) : null))),
     h("div", { class: "section" }, `탈출까지: 불로소득 ${won(k.passive)} / 총지출 ${won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
   );
@@ -849,13 +915,13 @@ function statement(m) {
     h("div", { class: "fs-cols" },
       // 총수입·총지출을 맨 위에 두고, 그 아래에 항목을 보여 준다.
       h("table", { class: "fs-col", "aria-label": "수입" },
-        h("tr", { class: "total" }, h("td", {}, "총수입"), h("td", {}, won(k.income))),
+        h("tr", { class: "total" }, h("td", {}, "총수입"), figure("income", won(k.income))),
         h("tr", {}, h("td", {}, "월급"), h("td", {}, won(m.salary))),
-        h("tr", {}, h("td", {}, "불로소득"), h("td", { class: cls(k.passive) }, won(k.passive))),
+        h("tr", {}, h("td", {}, "불로소득"), figure("passive", won(k.passive), cls(k.passive))),
         assetRows,
       ),
       h("table", { class: "fs-col", "aria-label": "지출" },
-        h("tr", { class: "total" }, h("td", {}, "총지출"), h("td", {}, won(k.expenses))),
+        h("tr", { class: "total" }, h("td", {}, "총지출"), figure("expenses", won(k.expenses))),
         h("tr", {}, h("td", {}, "세금"), h("td", {}, won(m.tax))),
         h("tr", {}, h("td", {}, "생활비"), h("td", {}, won(m.living))),
         m.children > 0 && h("tr", {}, h("td", {}, `양육비 (자녀 ${m.children}명 × ${won(m.childCost)})`), h("td", {}, won(m.children * m.childCost))),
@@ -885,7 +951,7 @@ function statement(m) {
       ),
     ),
   );
-  return [summaryPanel, incomePanel, balancePanel];
+  return [summaryPanel, incomePanel, balancePanel, ledgerPanel(m)];
 }
 
 function bankView(m) {
