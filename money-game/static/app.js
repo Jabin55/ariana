@@ -679,7 +679,7 @@ function cardView(c) {
   let title = "", body = null, rows = [];
   if (c.type === "stock") {
     title = `${META.stocks[c.symbol]} 주식`;
-    rows = [["1주 가격", won(c.price)], ["배당", "없음 (싸게 사서 비싸게 팔기)"]];
+    rows = [["1주 가격", won(c.price)], ["배당", "없음"]];
     body = "이 종목을 가진 사람은 누구나 지금 이 가격에 팔 수 있어요.";
   } else if (c.type === "asset") {
     title = c.name; body = c.text;
