@@ -89,12 +89,17 @@ def ledger_figures(p) -> dict:
     return {key: fn(p) for key, _, fn in LEDGER_FIGURES}
 
 
+# 관전 화면(플레이하지 않는 방장)이 할 수 있는 행동
+SPECTATOR_ACTIONS = {"start", "kick", "addNpc", "forceSkip", "endGame", "backToLobby", "setSettings"}
+
+
 class Room:
     def __init__(self, code: str, seed: int | None = None, *, name: str | None = None, mode: str = "full"):
         self.code = code
         self.name = name or f"방 {code}"
         self.rng = random.Random(seed)
         self.players: list[dict] = []
+        self.spectators: list[dict] = []   # 관전 모드: 플레이하지 않고 교실 화면에 게임을 보여 주는 사람
         self.host_id: str | None = None
         self.setup_token: str | None = None
         self.setup_player_id: str | None = None
@@ -170,8 +175,23 @@ class Room:
         self._log(f"{name} 님이 들어왔어요.")
         return p
 
+    def add_spectator(self) -> dict:
+        """관전 모드로 들어온다. 방을 만든 사람이면 플레이하지 않는 방장이 된다."""
+        s = {"id": secrets.token_hex(4), "token": secrets.token_urlsafe(18), "name": "관전 화면",
+             "connected": False, "isSpectator": True}
+        self.spectators.append(s)
+        if self.host_id is None:
+            self.host_id = s["id"]
+        return s
+
     def by_token(self, token: str):
-        return next((p for p in self.players if not p["isNpc"] and secrets.compare_digest(p["token"], token or "")), None)
+        members = [p for p in self.players if not p["isNpc"]] + self.spectators
+        return next((p for p in members if secrets.compare_digest(p["token"], token or "")), None)
+
+    def member(self, pid: str):
+        """플레이어 또는 관전자."""
+        s = next((s for s in self.spectators if s["id"] == pid), None)
+        return s if s is not None else self.get(pid)
 
     def get(self, pid: str):
         p = next((p for p in self.players if p["id"] == pid), None)
@@ -192,6 +212,8 @@ class Room:
     def _a_start(self, p, a, is_host):
         self._need_lobby()
         self._need_host(is_host)
+        if not self.players:
+            raise GameError("참가자가 한 명 이상 있어야 시작할 수 있어요.")
         self._reset_game_state()
         for index, player in enumerate(self.players):
             group, slot = divmod(index, len(D.JOBS))
@@ -275,8 +297,10 @@ class Room:
     # ── 행동 처리 ──────────────────────────────────────
     def act(self, pid: str, a: dict):
         t = a.get("type")
-        p = self.get(pid)
+        p = self.member(pid)
         is_host = pid == self.host_id
+        if p.get("isSpectator") and t not in SPECTATOR_ACTIONS:
+            raise GameError("관전 화면에서는 볼 수만 있어요.")
         handler = {
             "setDream": self._a_set_dream, "setSettings": self._a_set_settings,
             "start": self._a_start, "kick": self._a_kick, "addNpc": self._a_add_npc,
@@ -359,12 +383,13 @@ class Room:
         self._need_lobby()
         self._need_host(is_host)
         if len(self.players) != 1:
-            raise GameError("혼자 있는 방에서 NPC 한 명을 추가할 수 있어요.")
-        name = "컴퓨터" if p["name"] == "컴퓨터 상대" else "컴퓨터 상대"
+            raise GameError("참가자가 혼자일 때 NPC 한 명을 추가할 수 있어요.")
+        taken = {q["name"] for q in self.players}
+        name = "컴퓨터 상대" if "컴퓨터 상대" not in taken else "컴퓨터"
         self.add_player(name, dream=self.rng.choice(D.DREAMS)["id"], npc=True)
 
     def _a_claim_host(self, p, a, is_host):
-        host = next((q for q in self.players if q["id"] == self.host_id), None)
+        host = next((q for q in self.players + self.spectators if q["id"] == self.host_id), None)
         if host is not None and host["connected"]:
             raise GameError("방장이 접속해 있어서 방장을 넘겨받을 수 없어요.")
         self.host_id = p["id"]
@@ -929,6 +954,7 @@ class Room:
             "hostId": self.host_id,
             "settings": self.settings,
             "players": [self.public_player(p) for p in self.players],
+            "spectators": [{"id": q["id"], "name": q["name"], "connected": q["connected"]} for q in self.spectators],
             "turn": self.current["id"] if self.status == "playing" and self.players else None,
             "phase": self.phase,
             "card": self.card,

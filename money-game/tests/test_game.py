@@ -797,3 +797,31 @@ def test_ledger_records_what_changed_and_payday_shows_formula():
     room.act(p["id"], {"type": "borrow", "amount": D.BANK_UNIT})
     keys = {c["key"] for c in p["ledger"][-1]["changes"]}
     assert {"cash", "expenses", "cashflow", "debt"} <= keys and "passive" not in keys
+
+
+def test_spectator_host_watches_without_playing():
+    import server
+
+    with TestClient(server.app) as client:
+        setup = client.post("/api/rooms/setup", json={"roomName": "교실", "mode": "full"}).json()
+        spec = client.post(f"/api/rooms/{setup['code']}/join",
+                           json={"name": "관전", "spectate": True, "hostSetupToken": setup["hostSetupToken"]}).json()
+        room = server.rooms[setup["code"]]
+        assert room.host_id == spec["playerId"] and room.players == []
+        # 같은 개설 정보로 다시 들어오면 같은 관전 자리로
+        again = client.post(f"/api/rooms/{setup['code']}/join",
+                            json={"name": "관전", "spectate": True, "hostSetupToken": setup["hostSetupToken"]}).json()
+        assert again["playerId"] == spec["playerId"]
+        with pytest.raises(GameError):
+            room.act(spec["playerId"], {"type": "start"})  # 참가자가 없으면 시작 불가
+        student = client.post(f"/api/rooms/{setup['code']}/join", json={"name": "학생", "dream": D.DREAMS[0]["id"]}).json()
+        room.act(spec["playerId"], {"type": "addNpc"})
+        room.act(spec["playerId"], {"type": "start"})
+        assert room.status == "drawing" and len(room.players) == 2
+        with pytest.raises(GameError):
+            room.act(spec["playerId"], {"type": "roll"})
+        assert room.state()["spectators"][0]["id"] == spec["playerId"]
+        with client.websocket_connect(f"/ws/{setup['code']}?token={spec['token']}") as ws:
+            msg = ws.receive_json()
+            assert msg["type"] == "state" and msg["you"] == spec["playerId"]
+        assert student["playerId"] in {p["id"] for p in room.players}

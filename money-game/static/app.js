@@ -325,13 +325,29 @@ function roomEntryView() {
           input("entryName", { placeholder: "게임에서 사용할 이름", maxlength: 12, required: true })),
         h("div", { class: "entry-actions" },
           h("button", { class: "btn", type: "button", onclick: () => { saveRoomEntry(null); render(); } }, "처음으로"),
-          h("button", { class: "btn primary", type: "submit" }, "접속")),
+          h("button", { class: "btn primary", type: "submit" }, "접속"),
+          room.hostSetupToken && h("button", {
+            id: "spectate", class: "btn", type: "button", title: "플레이하지 않고 교실 화면에 게임을 보여 줘요",
+            onclick: (event) => submitRoomForm(event, async () => {
+              const result = await api(`/api/rooms/${encodeURIComponent(room.code)}/join`,
+                { name: "관전", spectate: true, hostSetupToken: room.hostSetupToken });
+              saveSession({ code: result.code, token: result.token, playerId: result.playerId });
+              saveRoomEntry(null);
+              render(); connect();
+            }),
+          }, "관전 모드")),
       ),
     ),
   );
 }
 
 const me = () => S.players.find((p) => p.id === ME);
+// 관전 모드: 플레이하지 않고 교실 화면에 게임을 보여 주는 방장
+const spectating = () => Boolean(S) && !S.players.some((p) => p.id === ME);
+// 관전 화면이 지금 보여 줄 사람: 차례인 사람(쳇바퀴든 패스트트랙이든 그 사람의 보드가 보인다)
+function viewedPlayer(state = S) {
+  return state.players.find((p) => p.id === state.turn) || state.players.find((p) => p.id === state.winnerId) || state.players[0];
+}
 const isHost = () => S.hostId === ME;
 const pname = (id) => (S.players.find((p) => p.id === id) || {}).name || "?";
 const dreamOf = (id) => META.dreams.find((d) => d.id === id);
@@ -401,7 +417,8 @@ function lobbyView() {
         h("button", { class: "btn", onclick: () => navigator.clipboard.writeText(link).then(() => toast("초대 주소를 복사했어요.")) }, "초대 주소 복사"),
         host && h("button", { class: "btn primary", onclick: () => send("start") }, "게임 시작"),
         leaveButton("btn")),
-      h("p", { class: "muted small lobby-note" }, "게임 시작 전까지 친구가 들어올 수 있어요."),
+      h("p", { class: "muted small lobby-note" }, "게임 시작 전까지 친구가 들어올 수 있어요.",
+        spectating() && h("b", {}, " 지금 이 화면은 관전 모드예요. 게임에 참가하지 않고 진행 화면을 보여 줘요.")),
     ),
     h("div", { class: "panel" },
       h("div", { class: "lobby-roster-heading" },
@@ -424,6 +441,7 @@ function lobbyView() {
 
 function jobDrawView() {
   const player = me();
+  if (!player) return spectatorJobDrawView();
   const previewing = jobDrawStage === "preview";
   const shuffling = jobDrawStage === "shuffle";
   const choosing = jobDrawStage === "choose";
@@ -481,16 +499,38 @@ function jobDrawView() {
   );
 }
 
+function spectatorJobDrawView() {
+  const ready = S.players.filter((p) => p.jobReady).length;
+  return h("main", { class: "lobby job-draw" },
+    h("div", { class: "panel job-panel" },
+      h("h2", { class: "room-title" }, S.roomName),
+      h("h3", {}, "직업 카드 뽑기"),
+      h("p", { class: "muted" }, "관전 모드: 참가자들이 각자 화면에서 직업 카드를 고르고 있어요."),
+      h("p", { class: "job-result" }, h("strong", {}, `${ready} / ${S.players.length}명 확인`))),
+    h("section", { class: "panel job-roster" },
+      h("h3", {}, "참가자"),
+      h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
+        h("span", { class: "dot", style: { background: p.color } }), h("b", {}, p.name),
+        p.isNpc && h("span", { class: "badge" }, "NPC"),
+        h("span", { class: "job-participant-status" + (p.jobReady ? " confirmed" : " muted") },
+          p.jobReady ? p.jobName : p.jobName ? "직업 확인 중" : "카드 고르는 중"))))),
+  );
+}
+
 // 게임 화면
 function gameView() {
-  const m = me();
+  const watching = spectating();
+  const m = watching ? viewedPlayer() : me();
   const myTurn = S.turn === ME && S.status === "playing";
   const waitingSellers = S.stockTrade?.waiting || [];
   return h("div", {},
     h("div", { class: "topbar" },
       h("span", { class: "title room-title" }, S.roomName),
       h("span", { class: "badge" }, `방 ${S.code}`),
-      h("span", { class: "row" }, h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName)),
+      watching
+        ? h("span", { class: "row" }, h("span", { class: "badge fast" }, "관전 모드"),
+          h("span", { class: "muted" }, "지금 보는 사람:"), h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName))
+        : h("span", { class: "row" }, h("span", { class: "dot", style: { background: m.color } }), h("b", {}, m.name), h("span", { class: "muted" }, m.jobName)),
       h("span", { class: "conn" + (connected ? "" : " bad") }, connected ? "● 연결됨" : "● 연결 끊김, 다시 연결하는 중"),
       h("span", { class: "spacer" }),
       waitingSellers.includes(ME) && h("button", {
@@ -514,7 +554,7 @@ function gameView() {
       // 은행은 재무제표와 따로 된 공간이라 쳇바퀴 보드판 바로 아래에 가로로 길게 둔다.
       h("div", { class: "board-col" },
         boardView(m, myTurn),
-        m.track !== "fast" && S.status === "playing" && bankView(m),
+        !watching && m.track !== "fast" && S.status === "playing" && bankView(m),
       ),
       h("div", { class: "side" },
         m.track === "fast" ? fastStatement(m) : statement(m),
@@ -600,7 +640,7 @@ function boardView(m, myTurn) {
     h("header", { class: "track-header" },
       h("div", { class: "track-title" },
         h("h2", { id: "track-heading" }, heading),
-        !fast && S.status === "playing" &&
+        !fast && S.status === "playing" && !spectating() &&
           h("button", { id: "claim-payday", type: "button", class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
       ),
       h("button", {
@@ -611,8 +651,8 @@ function boardView(m, myTurn) {
           tile?.scrollIntoView({ block: "center", inline: "nearest" });
         },
       },
-        h("span", {}, "내 위치"), h("span", {}, ": "), h("strong", {}, tiles[m.pos].label),
-        h("span", {}, "내 칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
+        h("span", {}, spectating() ? `${m.name} 위치` : "내 위치"), h("span", {}, ": "), h("strong", {}, tiles[m.pos].label),
+        h("span", {}, spectating() ? "칸" : "내 칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
       h("div", { class: "track-hub" },
@@ -728,7 +768,7 @@ function loanNote(cost) {
 }
 
 function centerView(myTurn) {
-  const m = me();
+  const m = me() || {};  // 관전 화면은 팔기 등 내 행동이 없다
   const cur = S.players.find((p) => p.id === S.turn);
   const c = S.card;
   const out = [];
@@ -836,9 +876,10 @@ function centerView(myTurn) {
 // 내 재무제표 숫자가 바뀌면 바뀐 줄을 잠깐 노랗게 표시하고 옆에 바뀐 양(+300만원 등)을 붙인다.
 let flash = { key: null, changes: {}, until: 0 };
 function noteLedger(state, you) {
-  const mine = state.players?.find((p) => p.id === you);
+  const watching = !state.players?.some((p) => p.id === you);
+  const mine = watching && state.status === "playing" ? viewedPlayer(state) : state.players?.find((p) => p.id === you);
   const last = mine?.ledger?.at(-1);
-  const key = `${state.code}:${you}`;
+  const key = `${state.code}:${mine?.id}`;
   if (!last) { flash = { key, seen: 0, changes: {}, until: 0 }; return; }
   if (flash.key !== key) { flash = { key, seen: last.n, changes: {}, until: 0 }; return; }  // 새로고침 직후에는 표시 안 함
   if (last.n <= flash.seen) return;
@@ -899,7 +940,7 @@ function statement(m) {
   const assetRows = (m.assets || []).map((a) => h("tr", { class: "sub" }, h("td", {}, a.name), h("td", { class: cls(a.cf) }, signed(a.cf))));
   const loanRows = Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" }, h("td", {}, META.loanNames[key]), h("td", {}, won(l.pay))));
   const summaryPanel = h("div", { class: "panel fs" },
-    h("h3", {}, "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
+    h("h3", {}, spectating() ? `${m.name} 님 재무제표` : "내 재무제표", h("span", { class: "muted small" }, m.jobName)),
     // 현금과 월급날 받는 돈을 표의 한 행에 나란히 보여 준다. 가운데 세로선이 정확히 반(50:50)에 온다.
     h("dl", { class: "fs-summary" },
       h("div", { class: flashOf("cash") != null ? "flash" : "" }, h("dt", {}, "현금"), h("dd", { class: "num" }, won(m.cash),
@@ -944,7 +985,7 @@ function statement(m) {
         h("tr", {}, h("td", { colspan: 2 }, h("b", {}, "부채"))),
         Object.entries(m.loans || {}).map(([key, l]) => h("tr", { class: "sub" },
           h("td", {}, META.loanNames[key], " ",
-            h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "갚기")),
+            !spectating() && h("button", { class: "btn tiny", disabled: m.cash < l.debt || S.status !== "playing", title: m.cash < l.debt ? "현금이 부족해요" : "", onclick: () => confirm(`${META.loanNames[key]} ${won(l.debt)}을 모두 갚을까요? 월 지출이 ${won(l.pay)} 줄어요.`) && send("repay", { loan: key }) }, "갚기")),
           h("td", {}, won(l.debt)))),
         (m.assets || []).filter((a) => a.mortgage > 0).map((a) => h("tr", { class: "sub" }, h("td", {}, `${a.name} 대출`), h("td", {}, won(a.mortgage)))),
         h("tr", { class: "sub" }, h("td", {}, "은행 대출"), h("td", {}, won(m.bankLoan))),

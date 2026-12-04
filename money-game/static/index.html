@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>월급쟁이 탈출</title>
   <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/static/favicon.ico">
-  <link rel="stylesheet" href="/static/style.css?v=show-calc">
+  <link rel="stylesheet" href="/static/style.css?v=spectate">
 </head>
 <body>
   <div id="app"></div>
@@ -17,6 +17,7 @@
       <ol>
         <li>첫 화면에서 방 이름을 입력하고 <b>먼저 탈출하면 승리</b> 또는 <b>패스트트랙까지</b>를 골라 방을 개설하세요. 친구는 4글자 방 코드로 방을 찾습니다.</li>
         <li>참가자 이름과 <b>내 꿈</b>을 고른 뒤 <b>접속</b>을 누르세요. 여러 사람이 같은 꿈을 고를 수 있습니다.</li>
+        <li>방을 만든 사람은 <b>접속</b> 오른쪽의 <b>관전 모드</b>를 누르면 게임에 참가하지 않고 교실 화면에 진행 상황을 보여 줄 수 있습니다. 관전 화면은 차례인 학생의 보드(쳇바퀴 또는 패스트트랙)와 재무제표를 따라가며 보여 주고, 방장으로서 게임 시작·차례 넘기기·게임 끝내기를 할 수 있습니다.</li>
         <li>참가자를 확인한 뒤 방장이 대기실 상단의 <b>게임 시작</b>을 누릅니다. 혼자라면 접속자 목록 제목 오른쪽의 <b>NPC 추가</b>를 눌러 컴퓨터 상대를 넣을 수 있습니다.</li>
         <li>직업 이름이 적힌 카드가 뒤집혀 섞이면 뒷면을 보고 한 장을 고릅니다. 뽑은 직업을 보고 <b>직업 확인</b>을 누르세요. 모두 직업을 확인하면 차례가 무작위로 정해지고 보드판이 열립니다. NPC는 직접 카드를 뽑고 확인합니다.</li>
         <li>게임이 뽑은 직업의 재무제표를 채웁니다. 시작 현금은 <b>저축액 + 첫 월 현금흐름</b>입니다. 저축액은 시작할 때 한 번 지급되고, 자녀와 추가 은행 대출은 0부터 시작합니다.</li>
@@ -48,14 +49,9 @@
         <li><b>현금흐름으로 승리</b>: 투자 후 수입이 자신의 초기 패스트트랙 수입보다 <b>7,000만원 이상</b> 늘어나면 승리합니다.</li>
         <li><b>꿈을 이루어 승리</b>: 접속할 때 고른 내 꿈 칸에 정확히 도착해 적힌 가격을 내면 승리합니다.</li>
       </ul>
-      <details>
-        <summary>실물 설명서와 온라인의 차이</summary>
-        <p>온라인에서는 은행과 재무제표 계산을 게임이 맡습니다. 실물 설명서의 별도 회계감사, 파산 정리, 다른 사람의 꿈 가격 인상 규칙은 온라인 진행에 적용되지 않습니다.</p>
-      </details>
-      <p class="muted">금액은 만원 단위입니다. 참고 카드와 보드의 달러 금액에는 게임용 환율 1달러 = 1,400원을 적용합니다.</p>
       <button class="btn primary">닫기</button>
     </form>
   </dialog>
-  <script src="/static/app.js?v=show-calc"></script>
+  <script src="/static/app.js?v=spectate"></script>
 </body>
 </html>

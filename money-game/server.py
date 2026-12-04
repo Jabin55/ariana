@@ -104,6 +104,7 @@ class NameIn(BaseModel):
     name: str
     dream: str | None = None
     hostSetupToken: str | None = Field(default=None, max_length=64)
+    spectate: bool = False   # 방을 만든 사람이 플레이하지 않고 관전 화면으로 들어올 때
 
 
 class RoomSetupIn(BaseModel):
@@ -191,11 +192,20 @@ async def join_room(code: str, body: NameIn):
             raise HTTPException(403, "방 개설 정보를 확인할 수 없어요.")
         if room.setup_player_id:
             try:
-                return _session_info(room, room.get(room.setup_player_id))
+                return _session_info(room, room.member(room.setup_player_id))
             except GameError as e:
                 raise HTTPException(403, "이 방에서 나간 참가자입니다.") from e
     elif not room.host_id:
         raise HTTPException(409, "방장이 접속할 때까지 기다려 주세요.")
+    if body.spectate:
+        if body.hostSetupToken is None:
+            raise HTTPException(403, "관전 모드는 방을 만든 사람만 쓸 수 있어요.")
+        s = room.add_spectator()
+        room.setup_player_id = s["id"]
+        room.touched = time.time()
+        room.version += 1
+        await broadcast(room)
+        return _session_info(room, s)
     if room.setup_token and not body.dream:
         raise HTTPException(400, "내 꿈을 선택하세요.")
     try:
@@ -286,7 +296,7 @@ def _schedule_npc(room: Room) -> None:
 
 def _set_connected(room: Room, pid: str):
     conns = sockets.get(room.code, {}).get(pid)
-    for p in room.players:
+    for p in room.players + room.spectators:
         if p["id"] == pid:
             p["connected"] = bool(conns)
 
@@ -314,7 +324,7 @@ async def ws_endpoint(ws: WebSocket, code: str, token: str = ""):
             if msg.get("type") == "ping":
                 await ws.send_json({"type": "pong"})
                 continue
-            if not any(p["id"] == pid for p in room.players):
+            if not any(p["id"] == pid for p in room.players + room.spectators):
                 await ws.send_json({"type": "gone", "message": "방에서 나가게 되었어요."})
                 break
             try:
@@ -323,7 +333,7 @@ async def ws_endpoint(ws: WebSocket, code: str, token: str = ""):
                 await ws.send_json({"type": "error", "message": str(e)})
                 continue
             # 내보낸 사람의 연결 끊기
-            for gone in set(sockets.get(room.code, {})) - {p["id"] for p in room.players}:
+            for gone in set(sockets.get(room.code, {})) - {p["id"] for p in room.players + room.spectators}:
                 for s in sockets[room.code].pop(gone):
                     with contextlib.suppress(Exception):
                         await s.send_json({"type": "gone", "message": "방장이 방에서 내보냈어요."})
