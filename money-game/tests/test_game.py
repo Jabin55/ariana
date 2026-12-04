@@ -699,7 +699,7 @@ def test_room_setup_keeps_room_details_separate_and_requires_dream_before_join()
         assert client_host.status_code == 200
         host = client_host.json()
         assert client.post(url + "/join", json=host_body).json() == host
-        assert client.get(url).json() == {"code": code, "roomName": "경제 수업", "mode": "escape"}
+        assert client.get(url).json() == {"code": code, "roomName": "경제 수업", "mode": "escape", "calc": "auto"}
 
         assert client.post(url + "/join", json={"name": "학생"}).status_code == 400
         guest = client.post(url + "/join", json={"name": "학생", "dream": "children_hospital"})
@@ -861,3 +861,48 @@ def test_fast_track_ledger_records_cash_and_free_cashflow():
         room._record_ledger(before, room.log_count)
         last = player["ledger"][-1]
         assert {c["key"]: c["delta"] for c in last["changes"]} == {"cash": 1_000, "fastcf": 500}
+
+
+def test_manual_calc_payday_needs_the_right_amount_and_hints():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    p = room.current
+    room.payday = {"count": 1, "amount": monthly_cashflow(p)}
+    cash = p["cash"]
+    with pytest.raises(GameError):
+        room.act(p["id"], {"type": "claimPayday", "answer": "많이"})
+    room.act(p["id"], {"type": "claimPayday", "answer": 1})
+    assert p["cash"] == cash and room.payday and "총수입" in room.state()["calcFeedback"]["text"]
+    assert room.state()["paydayCount"] == 1 and "amount" not in str(room.state()["calcFeedback"])
+    room.act(p["id"], {"type": "claimPayday", "answer": 2})
+    assert "계산식" in room.state()["calcFeedback"]["text"]
+    room.act(p["id"], {"type": "claimPayday", "answer": f"{monthly_cashflow(p):,}"})
+    assert p["cash"] == cash + monthly_cashflow(p) and room.payday is None and room.calc_feedback is None
+
+
+def test_manual_calc_asks_passive_income_after_buying_asset():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    p = room.current
+    p["cash"] = 100_000
+    room.phase = "deal"
+    room.card = {"type": "asset", "kind": "oneroom", "name": "원룸", "cost": 9000, "down": 900, "cf": 40}
+    room.act(p["id"], {"type": "buy"})
+    state = room.state()
+    assert state["calcCheck"]["key"] == "passive" and "answer" not in state["calcCheck"]
+    with pytest.raises(GameError):
+        room.act(p["id"], {"type": "endTurn"})
+    room.act(p["id"], {"type": "answerCalc", "answer": passive_income(p) + 1})
+    assert room.calc_check
+    room.act(p["id"], {"type": "answerCalc", "answer": passive_income(p)})
+    assert room.calc_check is None
+    room.act(p["id"], {"type": "endTurn"})
+
+
+def test_auto_calc_room_keeps_one_click_payday():
+    room = make_room(2)
+    p = room.current
+    room.payday = {"count": 2, "amount": 2 * monthly_cashflow(p)}
+    cash = p["cash"]
+    room.act(p["id"], {"type": "claimPayday"})
+    assert p["cash"] == cash + 2 * monthly_cashflow(p)

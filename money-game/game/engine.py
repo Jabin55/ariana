@@ -104,7 +104,8 @@ SPECTATOR_ACTIONS = {"start", "kick", "addNpc", "forceSkip", "endGame", "backToL
 
 
 class Room:
-    def __init__(self, code: str, seed: int | None = None, *, name: str | None = None, mode: str = "full"):
+    def __init__(self, code: str, seed: int | None = None, *, name: str | None = None, mode: str = "full",
+                 calc: str = "auto"):
         self.code = code
         self.name = name or f"방 {code}"
         self.rng = random.Random(seed)
@@ -114,7 +115,8 @@ class Room:
         self.setup_token: str | None = None
         self.setup_player_id: str | None = None
         self.status = "lobby"          # lobby | drawing | playing | ended
-        self.settings = {"mode": mode}
+        # calc: auto(게임이 계산) | manual(월급날 받을 돈과 산 뒤의 불로소득을 학생이 직접 계산)
+        self.settings = {"mode": mode, "calc": calc}
         self.log: list[dict] = []
         self.log_count = 0             # 지금까지 남긴 기록 수 (log는 오래된 것부터 지워지므로 따로 센다)
         self.touched = time.time()
@@ -129,6 +131,8 @@ class Room:
         self.dice: list[int] = []
         self.roll_id = 0
         self.payday = None
+        self.calc_check = None      # 직접 계산 모드: 지금 풀어야 하는 계산 문제
+        self.calc_feedback = None   # 직접 계산 모드: 틀렸을 때 보여 줄 도움말
         self._clear_stock_trade()
         self.job_decks: list[list[dict]] = []
         self.job_groups: dict[str, int] = {}
@@ -316,7 +320,7 @@ class Room:
             "start": self._a_start, "kick": self._a_kick, "addNpc": self._a_add_npc,
             "pickJob": self._a_pick_job, "confirmJob": self._a_confirm_job,
             "roll": self._a_roll, "drawCard": self._a_draw_card, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
-            "claimPayday": self._a_claim_payday,
+            "claimPayday": self._a_claim_payday, "answerCalc": self._a_answer_calc,
             "pass": self._a_pass, "sellStock": self._a_sell_stock, "skipStockSale": self._a_skip_stock_sale,
             "sellAsset": self._a_sell_asset,
             "donate": self._a_donate, "skipCharity": self._a_skip_charity, "endTurn": self._a_end_turn,
@@ -466,12 +470,55 @@ class Room:
         self.card = None
         self._land_rat(p, space)
 
+    # ── 직접 계산 모드 ────────────────────────────────
+    def _manual(self, p) -> bool:
+        return self.settings.get("calc") == "manual" and not p["isNpc"]
+
+    def _answer_ok(self, p, kind: str, a: dict, correct: int, hint: str, formula: str) -> bool:
+        """학생이 쓴 답을 확인한다. 틀리면 도움말을 남기고, 두 번째부터는 계산식을 보여 준다."""
+        raw = str(a.get("answer", "")).replace(",", "").replace("만원", "").replace("만", "").strip()
+        try:
+            answer = int(raw)
+        except ValueError:
+            raise GameError("계산한 금액을 숫자로 입력하세요. (만원 단위)")
+        fb = self.calc_feedback if self.calc_feedback and self.calc_feedback["player"] == p["id"] \
+            and self.calc_feedback["kind"] == kind else {"player": p["id"], "kind": kind, "misses": 0}
+        if answer == correct:
+            self.calc_feedback = None
+            return True
+        fb["misses"] += 1
+        fb["answer"] = answer
+        fb["text"] = f"{won(answer)}은(는) 아니에요. " + (f"계산식: {formula}" if fb["misses"] >= 2 else hint)
+        self.calc_feedback = fb
+        return False
+
+    def _a_answer_calc(self, p, a, is_host):
+        self._need_turn(p)
+        check = self.calc_check
+        if not check or check["player"] != p["id"]:
+            raise GameError("지금 풀 계산 문제가 없어요.")
+        if not self._answer_ok(p, check["key"], a, check["answer"],
+                               "손익계산서 자산 목록의 월 현금흐름을 모두 더해 보세요.",
+                               f"기존 불로소득 {won(check['before'])} + 새 자산 {won(check['gain'])} = {won(check['answer'])}"):
+            return
+        self.calc_check = None
+        self._log(f"{p['name']} 님이 계산했어요: 불로소득 {won(check['before'])} + {won(check['gain'])}"
+                  f" = {won(check['answer'])}", "pay")
+
     def _a_claim_payday(self, p, a, is_host):
         self._need_turn(p)
         if not self.payday or p["track"] != "rat":
             raise GameError("이번 차례에 받을 월급이 없어요.")
         amount = self.payday["amount"]
         count = self.payday["count"]
+        if self._manual(p):
+            times = f" × {count}번" if count > 1 else ""
+            hint = "손익계산서에서 총수입 − 총지출을 계산해 보세요." + (
+                f" 월급날을 {count}번 지나서 {count}번 받아요." if count > 1 else "")
+            formula = (f"총수입 {won(total_income(p))} − 총지출 {won(total_expenses(p))}"
+                       f" = {won(monthly_cashflow(p))}" + (f"{times} = {won(amount)}" if count > 1 else ""))
+            if not self._answer_ok(p, "payday", a, amount, hint, formula):
+                return
         before = p["cash"]
         self.payday = None
         p["cash"] += amount
@@ -577,6 +624,10 @@ class Room:
             self._next_asset += 1
             p["assets"].append(asset)
             self._log(f"{p['name']} 님이 {c['name']}을(를) 샀어요! 불로소득 월 {won(c['cf'])}.", "buy")
+            if self._manual(p) and c["cf"]:
+                after = passive_income(p)
+                self.calc_check = {"player": p["id"], "key": "passive", "label": "불로소득",
+                                   "before": after - c["cf"], "gain": c["cf"], "answer": after}
             self.card = None
             self.phase = "end"
         else:
@@ -863,6 +914,8 @@ class Room:
     # 차례 넘기기
     def _a_end_turn(self, p, a, is_host):
         self._need_turn(p, "end", "dealDone", "market", "fastAction")
+        if self.calc_check:
+            raise GameError(f"먼저 바뀐 {self.calc_check['label']}을 계산해 입력하세요.")
         self._next_turn()
 
     def _a_force_skip(self, p, a, is_host):
@@ -891,6 +944,8 @@ class Room:
             self.payday = None
             self._settle_cash_shortfall(self.current)
         self.card = None
+        self.calc_check = None
+        self.calc_feedback = None
         self._clear_stock_trade()
         self.dice = []
         n = len(self.players)
@@ -986,5 +1041,9 @@ class Room:
             "endReason": self.end_reason,
             "ranking": self.ranking() if self.status == "ended" else None,
             "fastOwned": {str(k): v for k, v in self.fast_owned.items()},
+            # 직접 계산 모드: 답(금액)은 보내지 않는다
+            "paydayCount": self.payday["count"] if self.payday else 0,
+            "calcCheck": {k: self.calc_check[k] for k in ("player", "key", "label", "gain")} if self.calc_check else None,
+            "calcFeedback": {k: v for k, v in self.calc_feedback.items() if k != "answer"} if self.calc_feedback else None,
             "version": self.version,
         }

@@ -110,6 +110,7 @@ class NameIn(BaseModel):
 class RoomSetupIn(BaseModel):
     roomName: str = Field(max_length=40)
     mode: Literal["full", "escape"]
+    calc: Literal["auto", "manual"] = "auto"
 
 
 def _new_code() -> str:
@@ -120,10 +121,10 @@ def _new_code() -> str:
     raise HTTPException(503, "방을 만들 수 없어요. 잠시 뒤 다시 해 보세요.")
 
 
-def _new_room(*, name: str | None = None, mode: str = "full") -> Room:
+def _new_room(*, name: str | None = None, mode: str = "full", calc: str = "auto") -> Room:
     if len(rooms) >= MAX_ROOMS:
         raise HTTPException(503, "서버에 방이 너무 많아요. 잠시 뒤 다시 해 보세요.")
-    return Room(_new_code(), name=name, mode=mode)
+    return Room(_new_code(), name=name, mode=mode, calc=calc)
 
 
 def _find_room(code: str) -> Room:
@@ -134,7 +135,7 @@ def _find_room(code: str) -> Room:
 
 
 def _room_info(room: Room) -> dict:
-    return {"code": room.code, "roomName": room.name, "mode": room.settings["mode"]}
+    return {"code": room.code, "roomName": room.name, "mode": room.settings["mode"], "calc": room.settings["calc"]}
 
 
 def _session_info(room: Room, player: dict) -> dict:
@@ -146,7 +147,7 @@ async def setup_room(body: RoomSetupIn):
     name = body.roomName.strip()
     if not name:
         raise HTTPException(400, "방 이름을 입력하세요.")
-    room = _new_room(name=name, mode=body.mode)
+    room = _new_room(name=name, mode=body.mode, calc=body.calc)
     room.setup_token = secrets.token_urlsafe(24)
     rooms[room.code] = room
     return {**_room_info(room), "hostSetupToken": room.setup_token}
