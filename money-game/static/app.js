@@ -246,7 +246,6 @@ function homeView() {
   return h("div", { class: "home" },
     h("header", {},
       h("h1", {}, "월급쟁이 ", h("span", {}, "탈출")),
-      h("p", { class: "lead" }, "불로소득이 지출을 넘어서는 순간, 쳇바퀴에서 벗어난다! 친구들과 함께하는 현금흐름 보드게임"),
     ),
     h("div", { class: "cards" },
       h("form", { class: "panel", onsubmit: create },

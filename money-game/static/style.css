@@ -60,7 +60,6 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .home header { text-align: center; margin-bottom: 28px; }
 .home h1 { font-size: 40px; letter-spacing: -1px; }
 .home h1 span { color: var(--good); }
-.home .lead { color: var(--muted); font-size: 17px; }
 .home .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .home .panel { display: flex; flex-direction: column; gap: 10px; }
 .home .panel > label, .entry-field label, .mode legend { font-weight: 700; }
