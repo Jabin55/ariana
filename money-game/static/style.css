@@ -102,6 +102,9 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .badge.off { background: #f3f4f6; color: var(--muted); }
 .badge.fast { background: #fef3c7; color: #92400e; }
 .dream-panel { text-align: center; }
+.dream-heading { display: flex; justify-content: center; align-items: baseline; gap: clamp(6px, 2vw, 14px); margin-bottom: 12px; }
+.dream-heading h3 { flex: none; margin: 0; white-space: nowrap; }
+.dream-heading p { min-width: 0; margin: 0; text-align: left; overflow-wrap: anywhere; word-break: keep-all; }
 .dream-preview {
   min-height: 5.5rem; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--line); background: #faf8f2; display: grid; place-content: center; gap: 4px;

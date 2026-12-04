@@ -346,8 +346,9 @@ function dreamPicker(selectedId, selectDream) {
   show();
 
   return h("div", { class: "panel dream-panel" },
-    h("h3", {}, "내 꿈 고르기"),
-    h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요."),
+    h("div", { class: "dream-heading" },
+      h("h3", {}, "내 꿈 고르기"),
+      h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요.")),
     preview,
     h("div", { id: "dream-picker", class: "dreams", role: "group", "aria-label": "선택할 수 있는 꿈" },
       META.dreams.map((dream) => h("button", {
