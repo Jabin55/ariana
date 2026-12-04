@@ -13,7 +13,7 @@ const manualCalc = () => S?.settings?.calc === "manual";
 function calcHidden(m, key) {
   if (!manualCalc() || !m || m.isNpc) return false;
   if (key === "cashflow" && m.knownCashflow !== m.calc?.cashflow) return true;
-  return S.calcCheck?.player === m.id && (S.calcCheck.hide || []).includes(key);
+  return (S.calcChecks?.[m.id]?.hide || []).includes(key);
 }
 
 let META = null;
@@ -685,7 +685,7 @@ function boardView(m, myTurn) {
           h("div", { class: "board-dice-slot" }, boardDice(m, myTurn)),
           h("button", {
             id: "end-turn", type: "button", class: "btn primary",
-            disabled: !myTurn || !["end", "dealDone", "market", "fastAction"].includes(S.phase) || Boolean(S.stockTrade?.waiting.length) || Boolean(S.calcCheck),
+            disabled: !myTurn || !["end", "dealDone", "market", "fastAction"].includes(S.phase) || Boolean(S.stockTrade?.waiting.length) || Boolean(S.calcChecks?.[S.turn]),
             onclick: () => send("endTurn"),
           }, "차례 끝내기")),
         !fast && boardDecks(),
@@ -794,12 +794,17 @@ function loanNote(cost) {
 
 // 직접 계산 모드: 월급날 받을 돈, 자산을 산 뒤의 불로소득을 학생이 계산해 입력한다.
 function calcBox(cur, myTurn) {
-  if (!manualCalc() || !cur || cur.isNpc || cur.track !== "rat") return null;
+  if (!manualCalc()) return null;
   // 월급날은 따로 알려 주지 않는다: 학생이 스스로 「월급 수령」을 눌러 계산한다.
-  // 여기서는 자산을 산 뒤의 불로소득 계산만 묻는다.
-  const check = S.calcCheck?.player === cur.id ? S.calcCheck : null;
+  // 여기서는 자산 구입 뒤 불로소득, 소비 뒤 현금, 빚 갚은 뒤 총지출을 묻는다.
+  // 내 문제(빚 갚기는 내 차례가 아니어도 생긴다)가 먼저, 아니면 지금 차례인 사람의 문제를 보여 준다
+  const mineCheck = S.calcChecks?.[ME];
+  const who = mineCheck ? me() : cur;
+  const check = mineCheck || (cur && S.calcChecks?.[cur.id]);
   if (!check) return null;
-  const fb = S.calcFeedback?.player === cur.id && S.calcFeedback.kind === check.key ? S.calcFeedback : null;
+  myTurn = Boolean(mineCheck);
+  const fbRaw = S.calcFeedback?.[who.id];
+  const fb = fbRaw && fbRaw.kind === check.key ? fbRaw : null;
   const submit = () => {
     const answer = (inputs.calcAnswer || "").trim();
     if (!answer) return toast("계산한 금액을 입력하세요.", true);
@@ -807,7 +812,7 @@ function calcBox(cur, myTurn) {
     delete inputs.calcAnswer;
   };
   return h("div", { class: "calcbox", id: "calc-box" },
-    h("h4", {}, myTurn ? check.question : `${cur.name} 님이 계산하고 있어요: ${check.label}`),
+    h("h4", {}, myTurn ? check.question : `${who.name} 님이 계산하고 있어요: ${check.label}`),
     fb ? h("p", { class: "calc-feedback" }, fb.text) : h("p", {}, check.how),
     myTurn && h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); submit(); } },
       input("calcAnswer", { inputmode: "numeric", placeholder: "숫자만 (만원 단위)", "aria-label": "계산한 금액(만원)", autocomplete: "off" }),
@@ -826,7 +831,7 @@ function paydayCalcBox(myTurn) {
   }
   const close = () => { paydayModal = null; delete inputs.calcAnswer; render(); };
   const count = S.paydayCount;
-  const fb = S.calcFeedback?.player === ME && S.calcFeedback.kind === "payday" ? S.calcFeedback : null;
+  const fb = S.calcFeedback?.[ME]?.kind === "payday" ? S.calcFeedback[ME] : null;
   const submit = (e) => {
     e.preventDefault();
     const answer = (inputs.calcAnswer || "").trim();
@@ -1049,7 +1054,7 @@ function statement(m) {
       calcHidden(m, "cash") ? h("div", {}, h("dt", {}, "현금"), h("dd", { class: "calc-hidden" }, "?"))
         : summaryItem("cash", "현금", won(m.cash)),
       summaryItem("cashflow", "월급날 받는 돈", signed(k.cashflow), cls(k.cashflow), calcHidden(m, "cashflow"))),
-    h("div", { class: "section" }, `탈출까지: 불로소득 ${calcHidden(m, "passive") ? "?" : won(k.passive)} / 총지출 ${won(k.expenses)}`),
+    h("div", { class: "section" }, `탈출까지: 불로소득 ${calcHidden(m, "passive") ? "?" : won(k.passive)} / 총지출 ${calcHidden(m, "expenses") ? "?" : won(k.expenses)}`),
     h("div", { class: "progress" }, h("div", { style: { width: pct + "%" } })),
   );
   // 손익계산서와 대차대조표는 '은행'처럼 각각 따로 된 칸으로 보여 준다.
@@ -1064,7 +1069,7 @@ function statement(m) {
         assetRows,
       ),
       h("table", { class: "fs-col", "aria-label": "지출" },
-        h("tr", { class: "total" }, h("td", {}, "총지출"), figure("expenses", won(k.expenses))),
+        h("tr", { class: "total" }, h("td", {}, "총지출"), figure("expenses", won(k.expenses), "", calcHidden(m, "expenses"))),
         h("tr", {}, h("td", {}, "세금"), h("td", {}, won(m.tax))),
         h("tr", {}, h("td", {}, "생활비"), h("td", {}, won(m.living))),
         m.children > 0 && h("tr", {}, h("td", {}, `양육비 (자녀 ${m.children}명 × ${won(m.childCost)})`), h("td", {}, won(m.children * m.childCost))),
@@ -1168,7 +1173,7 @@ function playerCardsView() {
           fast ? stat("패스트트랙 수입", won(p.fast.cf), "pos")
             : [calcHidden(p, "cashflow") ? stat("월급날 받는 돈", "직접 계산", "calc-hidden")
                  : stat("월급날 받는 돈", signed(k.cashflow), cls(k.cashflow)),
-               stat("불로소득 / 총지출", `${calcHidden(p, "passive") ? "?" : won(k.passive)} / ${won(k.expenses)}`)]),
+               stat("불로소득 / 총지출", `${calcHidden(p, "passive") ? "?" : won(k.passive)} / ${calcHidden(p, "expenses") ? "?" : won(k.expenses)}`)]),
         h("div", { class: "progress" + (fast ? " gold" : "") },
           h("div", { style: { width: Math.max(0, Math.min(100, progress * 100)) + "%" } })));
     })));

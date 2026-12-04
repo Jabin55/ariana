@@ -872,12 +872,12 @@ def test_manual_calc_payday_needs_the_right_amount_and_hints():
     with pytest.raises(GameError):
         room.act(p["id"], {"type": "claimPayday", "answer": "많이"})
     room.act(p["id"], {"type": "claimPayday", "answer": 1})
-    assert p["cash"] == cash and room.payday and "총수입" in room.state()["calcFeedback"]["text"]
+    assert p["cash"] == cash and room.payday and "총수입" in room.state()["calcFeedback"][p["id"]]["text"]
     assert room.state()["paydayCount"] == 1 and "amount" not in str(room.state()["calcFeedback"])
     room.act(p["id"], {"type": "claimPayday", "answer": 2})
-    assert "계산식" in room.state()["calcFeedback"]["text"]
+    assert "계산식" in room.state()["calcFeedback"][p["id"]]["text"]
     room.act(p["id"], {"type": "claimPayday", "answer": f"{monthly_cashflow(p):,}"})
-    assert p["cash"] == cash + monthly_cashflow(p) and room.payday is None and room.calc_feedback is None
+    assert p["cash"] == cash + monthly_cashflow(p) and room.payday is None and p["id"] not in room.calc_feedback
 
 
 def test_manual_calc_asks_passive_income_after_buying_asset():
@@ -889,13 +889,13 @@ def test_manual_calc_asks_passive_income_after_buying_asset():
     room.card = {"type": "asset", "kind": "oneroom", "name": "원룸", "cost": 9000, "down": 900, "cf": 40}
     room.act(p["id"], {"type": "buy"})
     state = room.state()
-    assert state["calcCheck"]["key"] == "passive" and "answer" not in state["calcCheck"]
+    assert state["calcChecks"][p["id"]]["key"] == "passive" and "answer" not in state["calcChecks"][p["id"]]
     with pytest.raises(GameError):
         room.act(p["id"], {"type": "endTurn"})
     room.act(p["id"], {"type": "answerCalc", "answer": passive_income(p) + 1})
-    assert room.calc_check
+    assert p["id"] in room.calc_checks
     room.act(p["id"], {"type": "answerCalc", "answer": passive_income(p)})
-    assert room.calc_check is None
+    assert p["id"] not in room.calc_checks
     room.act(p["id"], {"type": "endTurn"})
 
 
@@ -947,14 +947,14 @@ def test_manual_calc_spend_card_asks_cash_left():
     p["cash"] = 500
     room.decks["spend"].draw = lambda: {"type": "spend", "name": "새 운동화", "cost": 30}
     room._spend(p)
-    check = room.state()["calcCheck"]
+    check = room.state()["calcChecks"][p["id"]]
     assert check["key"] == "cash" and check["hide"] == ["cash"] and "answer" not in check
     with pytest.raises(GameError):
         room.act(p["id"], {"type": "endTurn"})
     room.act(p["id"], {"type": "answerCalc", "answer": 480})
-    assert room.calc_check  # 틀림
+    assert p["id"] in room.calc_checks  # 틀림
     room.act(p["id"], {"type": "answerCalc", "answer": 470})
-    assert room.calc_check is None
+    assert p["id"] not in room.calc_checks
     room.act(p["id"], {"type": "endTurn"})
 
 
@@ -965,8 +965,8 @@ def test_manual_calc_spend_card_with_auto_loan_counts_the_loan():
     p["cash"] = 10
     room.decks["spend"].draw = lambda: {"type": "spend", "name": "가전제품", "cost": 100}
     room._spend(p)
-    assert p["bankLoan"] > 0 and room.calc_check["answer"] == p["cash"]
-    assert "은행 대출" in room.calc_check["formula"]
+    assert p["bankLoan"] > 0 and room.calc_checks[p["id"]]["answer"] == p["cash"]
+    assert "은행 대출" in room.calc_checks[p["id"]]["formula"]
 
 
 def test_manual_calc_remembers_payday_cashflow_until_it_changes():
@@ -977,3 +977,22 @@ def test_manual_calc_remembers_payday_cashflow_until_it_changes():
     assert p.get("knownCashflow") is None
     room.act(p["id"], {"type": "claimPayday", "answer": monthly_cashflow(p)})
     assert p["knownCashflow"] == monthly_cashflow(p)
+
+
+def test_manual_calc_repaying_debt_asks_new_total_expenses_even_off_turn():
+    room = make_room(2)
+    room.settings["calc"] = "manual"
+    other = next(q for q in room.players if q is not room.current)
+    other["cash"] = 100_000
+    key = next(iter(other["loans"]))
+    before = total_expenses(other)
+    room.act(other["id"], {"type": "repay", "loan": key})
+    check = room.calc_checks[other["id"]]
+    assert check["key"] == "expenses" and check["answer"] == total_expenses(other) < before
+    assert room.state()["calcChecks"][other["id"]]["hide"] == ["expenses"]
+    # 차례인 사람이 차례를 넘겨도 다른 사람의 문제는 남는다
+    room.phase = "end"
+    room.act(room.current["id"], {"type": "endTurn"})
+    assert other["id"] in room.calc_checks
+    room.act(other["id"], {"type": "answerCalc", "answer": total_expenses(other)})
+    assert other["id"] not in room.calc_checks

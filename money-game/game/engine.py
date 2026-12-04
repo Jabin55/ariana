@@ -135,8 +135,10 @@ class Room:
         self.payday = None
         self.paused = False         # 방장(교사)이 설명하려고 잠시 멈춤
         self.pause_left = 0.0       # 멈춘 순간 남아 있던 주식 매도 응답 시간
-        self.calc_check = None      # 직접 계산 모드: 지금 풀어야 하는 계산 문제
-        self.calc_feedback = None   # 직접 계산 모드: 틀렸을 때 보여 줄 도움말
+        # 직접 계산 모드: 참가자별로 지금 풀어야 하는 계산 문제와, 틀렸을 때 보여 줄 도움말
+        # (빚 갚기는 자기 차례가 아닐 때도 할 수 있어서 참가자마다 따로 둔다)
+        self.calc_checks: dict[str, dict] = {}
+        self.calc_feedback: dict[str, dict] = {}
         self._clear_stock_trade()
         self.job_decks: list[list[dict]] = []
         self.job_groups: dict[str, int] = {}
@@ -487,31 +489,32 @@ class Room:
             answer = int(raw)
         except ValueError:
             raise GameError("계산한 금액을 숫자로 입력하세요. (만원 단위)")
-        fb = self.calc_feedback if self.calc_feedback and self.calc_feedback["player"] == p["id"] \
-            and self.calc_feedback["kind"] == kind else {"player": p["id"], "kind": kind, "misses": 0}
+        old = self.calc_feedback.get(p["id"])
+        fb = old if old and old["kind"] == kind else {"player": p["id"], "kind": kind, "misses": 0}
         if answer == correct:
-            self.calc_feedback = None
+            self.calc_feedback.pop(p["id"], None)
             return True
         fb["misses"] += 1
-        fb["answer"] = answer
         fb["text"] = f"{won(answer)}은(는) 아니에요. " + (f"계산식: {formula}" if fb["misses"] >= 2 else hint)
-        self.calc_feedback = fb
+        self.calc_feedback[p["id"]] = fb
         return False
 
     def _a_answer_calc(self, p, a, is_host):
-        self._need_turn(p)
-        check = self.calc_check
-        if not check or check["player"] != p["id"]:
+        if self.status != "playing":
+            raise GameError("게임 중이 아니에요.")
+        check = self.calc_checks.get(p["id"])
+        if not check:
             raise GameError("지금 풀 계산 문제가 없어요.")
         if not self._answer_ok(p, check["key"], a, check["answer"], check["hint"], check["formula"]):
             return
-        self.calc_check = None
+        del self.calc_checks[p["id"]]
         self._log(f"{p['name']} 님이 계산했어요: {check['label']} {check['formula']}", "pay")
 
     def _ask(self, p, key, label, answer, question, how, hint, formula, hide):
         """직접 계산 모드에서 이번 차례에 풀 계산 문제를 낸다. hide: 푸는 동안 화면에서 감출 숫자"""
-        self.calc_check = {"player": p["id"], "key": key, "label": label, "answer": answer, "question": question,
-                           "how": how, "hint": hint, "formula": formula, "hide": hide}
+        self.calc_checks[p["id"]] = {"player": p["id"], "key": key, "label": label, "answer": answer,
+                                     "question": question, "how": how, "hint": hint, "formula": formula, "hide": hide}
+        self.calc_feedback.pop(p["id"], None)
 
     def _a_claim_payday(self, p, a, is_host):
         self._need_turn(p)
@@ -792,6 +795,21 @@ class Room:
     def _a_repay(self, p, a, is_host):
         if self.status != "playing" or p.get("track") != "rat":
             raise GameError("쳇바퀴에서만 빚을 갚을 수 있어요.")
+        old = self.calc_checks.get(p["id"])
+        # 갚기 전 총지출 (앞서 갚고 아직 계산하지 않았다면 그 전 값부터 이어서 계산)
+        before = old["base"] if old and old["key"] == "expenses" else total_expenses(p)
+        self._repay(p, a)
+        after = total_expenses(p)
+        if self._manual(p) and after != before:
+            self._ask(p, "expenses", "총지출", after,
+                      "빚을 갚았어요! 이제 한 달 총지출은 얼마일까요?",
+                      "손익계산서의 지출 항목을 모두 더해요. 갚은 빚의 월 상환액(이자)은 이제 나가지 않아요.",
+                      "손익계산서의 지출 항목을 모두 더해 보세요. 다 갚은 빚은 더 이상 매달 내지 않아요.",
+                      f"갚기 전 총지출 {won(before)} − 줄어든 월 상환액 {won(before - after)} = {won(after)}",
+                      ["expenses"])
+            self.calc_checks[p["id"]]["base"] = before
+
+    def _repay(self, p, a):
         key = a.get("loan")
         if key == "bank":
             try:
@@ -811,8 +829,9 @@ class Room:
                 raise GameError(f"현금이 부족해요. {D.LOAN_NAMES[key]}을 다 갚으려면 {won(loan['debt'])}이 필요해요.")
             p["cash"] -= loan["debt"]
             del p["loans"][key]
-            self._log(f"{p['name']} 님이 {D.LOAN_NAMES[key]} {won(loan['debt'])}을 모두 갚았어요! "
-                      f"월 지출 -{won(loan['pay'])}.", "good")
+            # 직접 계산 모드에서는 줄어든 월 지출을 학생이 계산하므로 기록에 쓰지 않는다
+            self._log(f"{p['name']} 님이 {D.LOAN_NAMES[key]} {won(loan['debt'])}을 모두 갚았어요!"
+                      + ("" if self._manual(p) else f" 월 지출 -{won(loan['pay'])}."), "good")
         else:
             raise GameError("갚을 빚을 고르세요.")
 
@@ -940,8 +959,8 @@ class Room:
     # 차례 넘기기
     def _a_end_turn(self, p, a, is_host):
         self._need_turn(p, "end", "dealDone", "market", "fastAction")
-        if self.calc_check:
-            raise GameError(f"먼저 바뀐 {self.calc_check['label']}을 계산해 입력하세요.")
+        if p["id"] in self.calc_checks:
+            raise GameError(f"먼저 바뀐 {self.calc_checks[p['id']]['label']}을 계산해 입력하세요.")
         self._next_turn()
 
     def _a_force_skip(self, p, a, is_host):
@@ -970,8 +989,9 @@ class Room:
             self.payday = None
             self._settle_cash_shortfall(self.current)
         self.card = None
-        self.calc_check = None
-        self.calc_feedback = None
+        # 차례를 넘기면 그 사람의 계산 문제는 없앤다 (다른 사람이 빚을 갚고 푸는 문제는 남긴다)
+        self.calc_checks.pop(self.current["id"], None)
+        self.calc_feedback.pop(self.current["id"], None)
         self._clear_stock_trade()
         self.dice = []
         n = len(self.players)
@@ -1092,8 +1112,8 @@ class Room:
             # 직접 계산 모드: 답(금액)은 보내지 않는다
             "paused": self.paused,
             "paydayCount": self.payday["count"] if self.payday else 0,
-            "calcCheck": {k: self.calc_check[k] for k in ("player", "key", "label", "question", "how", "hide")}
-            if self.calc_check else None,
-            "calcFeedback": {k: v for k, v in self.calc_feedback.items() if k != "answer"} if self.calc_feedback else None,
+            "calcChecks": {pid: {k: c[k] for k in ("player", "key", "label", "question", "how", "hide")}
+                           for pid, c in self.calc_checks.items()},
+            "calcFeedback": self.calc_feedback,
             "version": self.version,
         }
