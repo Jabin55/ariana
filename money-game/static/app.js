@@ -676,7 +676,7 @@ function boardView(m, myTurn) {
         },
       },
         h("span", {}, spectating() ? `${m.name} 위치` : "내 위치"), h("span", {}, ": "), h("strong", {}, tiles[m.pos].label),
-        h("span", {}, spectating() ? "칸" : "내 칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
+        h("span", {}, spectating() ? `${m.name} 칸` : "내 칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
       h("div", { class: "track-hub" },
