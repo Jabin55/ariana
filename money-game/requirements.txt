@@ -1,2 +1,7 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
+# 버전을 고정한다: 새로 나온 opentelemetry-api 1.46이 fastapi 0.165와 맞지 않아
+# 모든 요청이 'Internal Server Error'가 된 적이 있다. 올릴 때는 테스트 후 함께 올릴 것.
+fastapi==0.165.1
+starlette==1.7.0
+pydantic==2.13.5
+opentelemetry-api==1.45.0
+uvicorn[standard]==0.54.0
