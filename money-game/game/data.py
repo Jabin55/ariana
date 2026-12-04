@@ -54,7 +54,7 @@ DREAMS = [
     {"id": "yacht_racing", "name": "요트 경주", "cost": _from_dollars(150_000),
      "description": "친구와 이탈리아 포르토체르보를 찾아 현지 요트 경주에 출전합니다."},
     {"id": "heliboard", "name": "뉴질랜드 헬기 스노보드", "cost": _from_dollars(200_000),
-     "description": "뉴질랜드에서 헬기로 설산에 올라 자연 속에서 스노보드를 탑니다."},
+     "description": "낮에는 헬기로 해리스 산맥에 올라 스노보드를 타고, 밤에는 개인 별장에서 가족과 파티를 즐깁니다."},
     {"id": "premier_league", "name": "프리미어리그 시즌권", "cost": _from_dollars(200_000),
      "description": "음식과 음료 서비스가 포함된 20인용 로열석으로 영국 프리미어리그 한 시즌을 관람할 수 있는 티켓을 삽니다."},
     {"id": "mediterranean", "name": "지중해 전용 크루즈", "cost": _from_dollars(200_000),
