@@ -556,14 +556,19 @@ function gameView() {
         },
       }, "주식 팔기 · ", h("span", { "data-stock-sale-clock": true }, stockSaleCountdown())),
       hostClaim(),
+      // 교사가 설명할 때 잠시 멈추기 (방장만)
+      isHost() && S.status === "playing" && h("button", {
+        id: "pause-game", class: "btn tiny" + (S.paused ? " primary" : ""),
+        onclick: () => send(S.paused ? "resume" : "pause"),
+      }, S.paused ? "정지해제" : "일시정지"),
       h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
-      isHost() && S.status === "playing" && h("button", { class: "btn tiny", disabled: waitingSellers.length > 0, onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
+      isHost() && S.status === "playing" && h("button", { class: "btn tiny", disabled: waitingSellers.length > 0 || S.paused, onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
       S.status === "ended" && endHidden && h("button", { class: "btn tiny", onclick: () => { endHidden = false; render(); } }, "순위 보기"),
       leaveButton("btn tiny warn"),
     ),
     // 패스트트랙: 넓은 화면에서는 오른쪽 재무 칸을 빼고, 그 정보를 보드 안 주사위 아래로 옮겨 보드를 넓게 쓴다.
-    h("div", { class: "game" + (m.track === "fast" ? " game-fast" : "") },
+    h("div", { class: "game" + (m.track === "fast" ? " game-fast" : "") + (S.paused && !isHost() ? " is-paused" : "") },
       playerCardsView(),
       // 은행은 재무제표와 따로 된 공간이라 쳇바퀴 보드판 바로 아래에 가로로 길게 둔다.
       h("div", { class: "board-col" },
@@ -574,6 +579,8 @@ function gameView() {
         m.track === "fast" ? fastStatement(m) : statement(m),
       ),
     ),
+    S.paused && S.status === "playing" && h("div", { class: "pause-banner", role: "status" },
+      "⏸ 일시정지 중이에요", h("span", {}, isHost() ? "설명이 끝나면 위의 「정지해제」를 누르세요." : "선생님 설명을 들어 주세요. 정지가 풀리면 계속할 수 있어요.")),
     S.status === "ended" && !endHidden && endOverlay(),
   );
 }

@@ -906,3 +906,35 @@ def test_auto_calc_room_keeps_one_click_payday():
     cash = p["cash"]
     room.act(p["id"], {"type": "claimPayday"})
     assert p["cash"] == cash + 2 * monthly_cashflow(p)
+
+
+def test_host_pause_blocks_players_and_npcs_until_resume():
+    room = Room("PAUS", seed=2)
+    spec = room.add_spectator()
+    for _ in range(2):
+        room.act(spec["id"], {"type": "addNpc"})
+    student = room.add_player("학생")
+    room.act(spec["id"], {"type": "start"})
+    while next_move(room):
+        room.act(*next_move(room))
+    draw_job(room, student["id"])
+    room.act(spec["id"], {"type": "pause"})
+    assert room.state()["paused"] and next_move(room) is None
+    with pytest.raises(GameError):
+        room.act(room.current["id"], {"type": "roll"})
+    with pytest.raises(GameError):
+        room.act(student["id"], {"type": "pause"})  # 방장만
+    room.act(spec["id"], {"type": "resume"})
+    assert not room.paused
+    room.act(room.current["id"], {"type": "roll"})
+
+
+def test_pause_freezes_stock_sale_timer():
+    room = make_room(2)
+    room.stock_sale_pending = {room.players[1]["id"]}
+    room.stock_sale_deadline = __import__("time").monotonic() + 10
+    room.act(room.host_id, {"type": "pause"})
+    left = room.stock_sale_remaining()
+    assert 9 < left <= 10 and room.stock_sale_remaining() == left
+    room.act(room.host_id, {"type": "resume"})
+    assert 9 < room.stock_sale_remaining() <= 10

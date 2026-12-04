@@ -100,7 +100,9 @@ def ledger_figures(p) -> dict:
 
 
 # 관전 화면(플레이하지 않는 방장)이 할 수 있는 행동
-SPECTATOR_ACTIONS = {"start", "kick", "addNpc", "forceSkip", "endGame", "backToLobby", "setSettings"}
+SPECTATOR_ACTIONS = {"start", "kick", "addNpc", "forceSkip", "endGame", "backToLobby", "setSettings", "pause", "resume"}
+# 일시정지 중에도 할 수 있는 행동 (그 밖의 버튼은 정지가 풀릴 때까지 작동하지 않는다)
+PAUSE_OK_ACTIONS = {"pause", "resume", "endGame", "backToLobby", "kick", "claimHost"}
 
 
 class Room:
@@ -131,6 +133,8 @@ class Room:
         self.dice: list[int] = []
         self.roll_id = 0
         self.payday = None
+        self.paused = False         # 방장(교사)이 설명하려고 잠시 멈춤
+        self.pause_left = 0.0       # 멈춘 순간 남아 있던 주식 매도 응답 시간
         self.calc_check = None      # 직접 계산 모드: 지금 풀어야 하는 계산 문제
         self.calc_feedback = None   # 직접 계산 모드: 틀렸을 때 보여 줄 도움말
         self._clear_stock_trade()
@@ -327,10 +331,12 @@ class Room:
             "borrow": self._a_borrow, "repay": self._a_repay,
             "fastBuy": self._a_fast_buy, "forceSkip": self._a_force_skip,
             "endGame": self._a_end_game, "backToLobby": self._a_back_to_lobby,
-            "claimHost": self._a_claim_host,
+            "claimHost": self._a_claim_host, "pause": self._a_pause, "resume": self._a_resume,
         }.get(t)
         if handler is None:
             raise GameError("알 수 없는 행동이에요.")
+        if self.paused and t not in PAUSE_OK_ACTIONS:
+            raise GameError("선생님이 게임을 잠시 멈췄어요. 정지가 풀리면 계속할 수 있어요.")
         before = self._ledger_snapshot()
         log_start = self.log_count
         handler(p, a, is_host)
@@ -650,6 +656,8 @@ class Room:
     def stock_sale_remaining(self) -> float:
         if not self.stock_sale_pending:
             return 0.0
+        if self.paused:  # 멈춘 동안은 시간이 줄지 않는다
+            return self.pause_left
         return max(0.0, self.stock_sale_deadline - time.monotonic())
 
     def expire_stock_sale(self, trade_id: int) -> bool:
@@ -969,7 +977,29 @@ class Room:
         self.end_reason = reason
         self.phase = None
         self.payday = None
+        self.paused = False
         self._clear_stock_trade()
+
+    # 일시정지
+    def _a_pause(self, p, a, is_host):
+        self._need_host(is_host)
+        if self.status != "playing":
+            raise GameError("게임 중에만 멈출 수 있어요.")
+        if self.paused:
+            return
+        self.pause_left = self.stock_sale_remaining()
+        self.paused = True
+        self._log("⏸ 선생님이 게임을 잠시 멈췄어요.", "big")
+
+    def _a_resume(self, p, a, is_host):
+        self._need_host(is_host)
+        if not self.paused:
+            return
+        self.paused = False
+        if self.stock_sale_pending:
+            self.stock_sale_deadline = time.monotonic() + self.pause_left
+        self.pause_left = 0.0
+        self._log("▶ 게임을 다시 시작해요.", "big")
 
     def _a_end_game(self, p, a, is_host):
         self._need_host(is_host)
@@ -1042,6 +1072,7 @@ class Room:
             "ranking": self.ranking() if self.status == "ended" else None,
             "fastOwned": {str(k): v for k, v in self.fast_owned.items()},
             # 직접 계산 모드: 답(금액)은 보내지 않는다
+            "paused": self.paused,
             "paydayCount": self.payday["count"] if self.payday else 0,
             "calcCheck": {k: self.calc_check[k] for k in ("player", "key", "label", "gain")} if self.calc_check else None,
             "calcFeedback": {k: v for k, v in self.calc_feedback.items() if k != "answer"} if self.calc_feedback else None,

@@ -23,6 +23,8 @@ def _sale(room: Room, player: dict) -> dict | None:
 
 
 def next_move(room: Room) -> tuple[str, dict] | None:
+    if room.paused:  # 선생님이 멈춘 동안은 NPC도 기다린다
+        return None
     npcs = [p for p in room.players if p["isNpc"]]
     if room.status == "drawing":
         for player in npcs:
