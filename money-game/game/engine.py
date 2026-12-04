@@ -8,12 +8,14 @@ from __future__ import annotations
 import random
 import secrets
 import time
+from math import ceil
 
 from . import data as D
 
 COLORS = ["#e4572e", "#2e86ab", "#f2a541", "#3bb273", "#7b5ea7", "#e15ba6"]
 NAME_MAX = 12
 LOG_MAX = 80
+STOCK_SALE_SECONDS = 20
 
 
 class GameError(Exception):
@@ -91,6 +93,7 @@ class Room:
         self.dice: list[int] = []
         self.roll_id = 0
         self.payday = None
+        self._clear_stock_trade()
         self.job_decks: list[list[dict]] = []
         self.job_groups: dict[str, int] = {}
         self.job_picks: dict[str, int] = {}
@@ -258,7 +261,8 @@ class Room:
             "pickJob": self._a_pick_job, "confirmJob": self._a_confirm_job,
             "roll": self._a_roll, "chooseDeal": self._a_choose_deal, "buy": self._a_buy,
             "claimPayday": self._a_claim_payday,
-            "pass": self._a_pass, "sellStock": self._a_sell_stock, "sellAsset": self._a_sell_asset,
+            "pass": self._a_pass, "sellStock": self._a_sell_stock, "skipStockSale": self._a_skip_stock_sale,
+            "sellAsset": self._a_sell_asset,
             "donate": self._a_donate, "skipCharity": self._a_skip_charity, "endTurn": self._a_end_turn,
             "borrow": self._a_borrow, "repay": self._a_repay,
             "fastBuy": self._a_fast_buy, "forceSkip": self._a_force_skip,
@@ -415,6 +419,12 @@ class Room:
         self.phase = "deal"
         label = "작은 기회" if size == "small" else "큰 기회"
         if card["type"] == "stock":
+            self.stock_trade_id = self.version + 1
+            self.stock_sale_pending = {
+                q["id"] for q in self.players
+                if q is not p and q["track"] == "rat" and q["connected"] and q["stocks"].get(card["symbol"], 0) > 0
+            }
+            self.stock_sale_deadline = time.monotonic() + STOCK_SALE_SECONDS
             self._log(f"{p['name']} 님 {label}: {D.STOCKS[card['symbol']]} 주가 {won(card['price'])}. "
                       f"이 종목을 가진 사람은 누구나 이 값에 팔 수 있어요.", "card")
         elif card["type"] == "asset":
@@ -471,10 +481,35 @@ class Room:
             self.phase = "end"
         self._log(f"{p['name']} 님이 사지 않고 넘겼어요.")
 
+    def _clear_stock_trade(self):
+        self.stock_trade_id: int | None = None
+        self.stock_sale_pending: set[str] = set()
+        self.stock_sale_deadline = 0.0
+
+    def stock_sale_remaining(self) -> float:
+        if not self.stock_sale_pending:
+            return 0.0
+        return max(0.0, self.stock_sale_deadline - time.monotonic())
+
+    def expire_stock_sale(self, trade_id: int) -> bool:
+        if self.stock_trade_id != trade_id or not self.stock_sale_pending:
+            return False
+        self.stock_sale_pending.clear()
+        self._check_escapes()
+        self.version += 1
+        return True
+
+    def _a_skip_stock_sale(self, p, a, is_host):
+        if a.get("tradeId") != self.stock_trade_id or p["id"] not in self.stock_sale_pending or not self.stock_sale_remaining():
+            raise GameError("응답할 수 있는 주식 거래가 없어요.")
+        self.stock_sale_pending.remove(p["id"])
+
     def _a_sell_stock(self, p, a, is_host):
         if self.status != "playing" or p["track"] != "rat" or self.phase not in ("deal", "dealDone") or not self.card \
                 or self.card["type"] != "stock":
             raise GameError("지금은 주식을 팔 수 없어요. 주식 카드가 나왔을 때 팔 수 있어요.")
+        if "tradeId" in a and a["tradeId"] != self.stock_trade_id:
+            raise GameError("이 주식 거래는 끝났어요. 현재 카드를 확인해 주세요.")
         sym = self.card["symbol"]
         have = p.get("stocks", {}).get(sym, 0)
         try:
@@ -487,6 +522,7 @@ class Room:
         p["stocks"][sym] = have - qty
         if not p["stocks"][sym]:
             del p["stocks"][sym]
+        self.stock_sale_pending.discard(p["id"])
         p["cash"] += gain
         self._log(f"{p['name']} 님이 {D.STOCKS[sym]} {qty:,}주를 {won(gain)}에 팔았어요.", "sell")
 
@@ -600,6 +636,8 @@ class Room:
         for p in self.players:
             if p.get("track") != "rat" or p["cash"] < 0:
                 continue
+            if p is self.current and self.stock_sale_remaining():
+                continue
             if passive_income(p) > total_expenses(p):
                 self.escape_order += 1
                 p["escaped"] = self.escape_order
@@ -612,6 +650,7 @@ class Room:
                 rounded_passive = (passive_income(p) + unit // 2) // unit * unit
                 start_cf = rounded_passive * D.FAST_MULTIPLIER
                 p["track"] = "fast"
+                self.stock_sale_pending.discard(p["id"])
                 p["pos"] = 0
                 p["fast"] = {"cf": start_cf, "start": start_cf, "invests": []}
                 p["cash"] = start_cf
@@ -622,6 +661,7 @@ class Room:
                 if self.current is p and self.phase not in ("roll",):
                     self.payday = None
                     self.card = None
+                    self._clear_stock_trade()
                     self.phase = "end"
 
     # 자유 트랙
@@ -704,15 +744,22 @@ class Room:
         self._need_host(is_host)
         if self.status != "playing":
             raise GameError("게임 중이 아니에요.")
+        self._need_stock_sale_responses()
         self._log(f"방장이 {self.current['name']} 님 차례를 넘겼어요.")
         self._next_turn()
 
+    def _need_stock_sale_responses(self):
+        if self.stock_sale_remaining():
+            raise GameError("다른 참가자가 주식 매도 여부를 결정하고 있어요.")
+
     def _next_turn(self):
+        self._need_stock_sale_responses()
         if self.payday:
             self._log(f"{self.current['name']} 님이 월급 {won(self.payday['amount'])}을 수령하지 않고 차례를 마쳤어요.")
             self.payday = None
             self._settle_cash_shortfall(self.current)
         self.card = None
+        self._clear_stock_trade()
         self.dice = []
         n = len(self.players)
         for _ in range(n * (D.JOBLOSS_SKIP + 2)):
@@ -735,6 +782,7 @@ class Room:
         self.end_reason = reason
         self.phase = None
         self.payday = None
+        self._clear_stock_trade()
 
     def _a_end_game(self, p, a, is_host):
         self._need_host(is_host)
@@ -782,6 +830,7 @@ class Room:
         return out
 
     def state(self):
+        sale_remaining_ms = ceil(self.stock_sale_remaining() * 1000)
         return {
             "code": self.code,
             "roomName": self.name,
@@ -792,6 +841,11 @@ class Room:
             "turn": self.current["id"] if self.status == "playing" and self.players else None,
             "phase": self.phase,
             "card": self.card,
+            "stockTrade": {
+                "id": self.stock_trade_id,
+                "waiting": sorted(self.stock_sale_pending) if sale_remaining_ms else [],
+                "remainingMs": sale_remaining_ms,
+            } if self.stock_trade_id is not None else None,
             "dice": self.dice,
             "rollId": self.roll_id,
             "log": self.log[-40:],

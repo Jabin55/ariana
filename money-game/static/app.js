@@ -21,6 +21,7 @@ const JOB_SHUFFLE_MS = 2900;
 let jobDrawStage = "choose";
 let jobShuffleStartedAt = 0;
 let jobDrawTimer;
+let stockSaleEndsAt = 0;
 const inputs = {};               // 다시 그려도 입력값이 남도록
 
 // ── 공통 도구 ──────────────────────────────────────────
@@ -131,6 +132,8 @@ function connect() {
       const revealJob = m.state.status === "drawing" &&
         !S?.players.find((p) => p.id === m.you)?.jobName &&
         m.state.players.find((p) => p.id === m.you)?.jobName;
+      if (S?.code !== m.state.code || S?.stockTrade?.id !== m.state.stockTrade?.id) delete inputs.sellQty;
+      stockSaleEndsAt = performance.now() + (m.state.stockTrade?.remainingMs || 0);
       S = m.state; ME = m.you; render();
       if (revealJob) document.getElementById("confirm-job")?.focus();
     }
@@ -162,6 +165,13 @@ function previewJobCards() {
   }, JOB_PREVIEW_MS);
 }
 setInterval(() => { if (ws && ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+const stockSaleCountdown = () => `${Math.max(0, Math.ceil((stockSaleEndsAt - performance.now()) / 1000))}초`;
+setInterval(() => {
+  $app.querySelectorAll("[data-stock-sale-clock]").forEach((clock) => {
+    const remaining = stockSaleCountdown();
+    if (clock.textContent !== remaining) clock.textContent = remaining;
+  });
+}, 250);
 
 // ── 그리기 ────────────────────────────────────────────
 function render() {
@@ -448,6 +458,7 @@ function jobDrawView() {
 function gameView() {
   const m = me();
   const myTurn = S.turn === ME && S.status === "playing";
+  const waitingSellers = S.stockTrade?.waiting || [];
   return h("div", {},
     h("div", { class: "topbar" },
       h("span", { class: "title room-title" }, S.roomName),
@@ -457,8 +468,16 @@ function gameView() {
       h("span", { class: "spacer" }),
       S.status === "playing" && m.track === "rat" &&
         h("button", { id: "claim-payday", class: "btn good", onclick: () => send("claimPayday") }, "월급 수령"),
+      waitingSellers.includes(ME) && h("button", {
+        class: "btn primary tiny",
+        onclick: () => {
+          const trade = document.getElementById("stock-sale");
+          trade?.focus({ preventScroll: true });
+          trade?.scrollIntoView({ block: "center" });
+        },
+      }, "주식 팔기 · ", h("span", { "data-stock-sale-clock": true }, stockSaleCountdown())),
       hostClaim(),
-      isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
+      isHost() && S.status === "playing" && h("button", { class: "btn tiny", disabled: waitingSellers.length > 0, onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
       S.status === "ended" && endHidden && h("button", { class: "btn tiny", onclick: () => { endHidden = false; render(); } }, "순위 보기"),
       h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
@@ -638,12 +657,22 @@ function centerView(myTurn) {
   if (m.track === "rat" && c && c.type === "stock" && ["deal", "dealDone"].includes(S.phase)) {
     const have = (m.stocks || {})[c.symbol] || 0;
     if (have > 0) {
-      out.push(h("div", { class: "sellbox" },
+      const qty = Number(inputs.sellQty || have);
+      const validQty = Number.isInteger(qty) && qty > 0 && qty <= have;
+      const tradeId = S.stockTrade?.id;
+      const waitingOnMe = S.stockTrade?.waiting.includes(ME);
+      out.push(h("div", { class: "sellbox", id: "stock-sale", tabindex: -1 },
         h("h4", {}, `내 ${META.stocks[c.symbol]} ${have.toLocaleString()}주 팔기`),
+        waitingOnMe && h("p", { class: "small" },
+          "상대는 내가 응답할 때까지 기다려요. ", h("b", { "data-stock-sale-clock": true }, stockSaleCountdown())),
         h("div", { class: "row" },
-          input("sellQty", { type: "number", min: 1, max: have, placeholder: String(have), style: { width: "110px" } }),
-          h("button", { class: "btn", onclick: () => send("sellStock", { qty: Number(inputs.sellQty || have) }) },
-            `${won((Number(inputs.sellQty) || have) * c.price)}에 팔기`))));
+          input("sellQty", { type: "number", min: 1, max: have, placeholder: String(have), "aria-label": "팔 주식 수", style: { width: "110px" }, oninput: render }),
+          h("button", {
+            class: "btn good", disabled: !validQty,
+            onclick: () => { send("sellStock", { qty, tradeId }); delete inputs.sellQty; },
+          }, validQty ? `${won(qty * c.price)}에 팔기` : "팔기"),
+          waitingOnMe && h("button", { class: "btn", onclick: () => send("skipStockSale", { tradeId }) }, "이번엔 안 팔기"),
+        )));
     }
   }
   if (m.track === "rat" && c && c.deck === "market" && c.type === "offer" && S.phase === "market") {
@@ -664,7 +693,7 @@ function centerView(myTurn) {
     return out;
   }
   const A = [];
-  const end = (label = "차례 끝내기") => h("button", { class: "btn primary big", onclick: () => send("endTurn") }, label);
+  const end = (label = "차례 끝내기", disabled = false) => h("button", { class: "btn primary big", disabled, onclick: () => send("endTurn") }, label);
   switch (S.phase) {
     case "roll":
       if (m.track === "fast") A.push(h("button", { class: "btn primary big", onclick: () => send("roll") }, "🎲 주사위 굴리기 (2개)"));
@@ -697,9 +726,14 @@ function centerView(myTurn) {
           h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
       }
       break;
-    case "dealDone":
-      A.push(h("div", { class: "muted small" }, "다른 사람이 주식을 다 팔았으면 차례를 끝내세요."), end());
+    case "dealDone": {
+      const waiting = S.stockTrade?.waiting.length || 0;
+      if (waiting) A.push(h("div", { class: "muted small", role: "status" },
+        `주식을 가진 참가자 ${waiting}명의 응답을 기다리는 중이에요. `,
+        h("b", { "data-stock-sale-clock": true }, stockSaleCountdown())));
+      A.push(end("차례 끝내기", waiting > 0));
       break;
+    }
     case "market":
       A.push(h("div", { class: "muted small" }, "자산을 가진 사람이 팔 시간을 준 뒤 차례를 끝내세요."), end());
       break;

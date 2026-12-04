@@ -55,6 +55,8 @@ def play_turn(room, rng):
                 have = q.get("stocks", {}).get(room.card["symbol"], 0)
                 if have and room.card["price"] >= 4:
                     room.act(q["id"], {"type": "sellStock", "qty": have})
+            for seller_id in tuple(room.stock_sale_pending):
+                room.act(seller_id, {"type": "skipStockSale", "tradeId": room.stock_trade_id})
             room.act(pid, {"type": "endTurn"})
         elif ph == "market":
             c = room.card
@@ -403,6 +405,77 @@ def test_stock_sell_by_other_player_and_market_sale():
     cash = b["cash"]
     room.act(b["id"], {"type": "sellAsset", "asset": 77})
     assert b["cash"] == cash + 8000 and not b["assets"]
+
+
+def test_stock_card_stays_open_until_other_connected_shareholders_respond():
+    room = make_room(n=4)
+    buyer, seller, holder, offline = room.players
+    for player in (buyer, seller, holder):
+        player["connected"] = True
+    for player in room.players:
+        player["stocks"]["HB"] = 100
+    room.decks["small"].pile = [{"type": "stock", "symbol": "HB", "price": 5}]
+    room.phase = "chooseDeal"
+    room.act(buyer["id"], {"type": "chooseDeal", "size": "small"})
+    trade = room.state()["stockTrade"]
+    action = {"tradeId": trade["id"]}
+    assert set(trade["waiting"]) == {seller["id"], holder["id"]}
+    assert 0 < trade["remainingMs"] <= 20_000 and offline["id"] not in trade["waiting"]
+    room.act(buyer["id"], {"type": "pass"})
+    with pytest.raises(GameError):
+        room.act(buyer["id"], {"type": "endTurn"})
+    with pytest.raises(GameError):
+        room.act(room.host_id, {"type": "forceSkip"})
+    with pytest.raises(GameError):
+        room.act(seller["id"], {"type": "sellStock", "qty": 1, "tradeId": trade["id"] - 1})
+
+    cash = seller["cash"]
+    room.act(seller["id"], {"type": "sellStock", "qty": 40, **action})
+    assert seller["stocks"]["HB"] == 60 and seller["cash"] == cash + 200
+    assert room.state()["stockTrade"]["waiting"] == [holder["id"]]
+    with pytest.raises(GameError):
+        room.act(buyer["id"], {"type": "endTurn"})
+    room.act(holder["id"], {"type": "skipStockSale", **action})
+    assert holder["stocks"]["HB"] == 100 and room.state()["stockTrade"]["waiting"] == []
+    room.act(buyer["id"], {"type": "endTurn"})
+    assert room.state()["stockTrade"] is None and room.current is seller
+
+
+@pytest.mark.parametrize("respond", [True, False])
+def test_npc_waits_for_stock_sale_response_or_timeout(monkeypatch, respond):
+    import game.engine as engine
+    import server
+
+    monkeypatch.setattr(server, "NPC_MOVE_DELAY", 0.01)
+    monkeypatch.setattr(engine, "STOCK_SALE_SECONDS", 20 if respond else 0.25)
+    with TestClient(server.app) as client:
+        host = client.post("/api/rooms", json={"name": "매도 검증"}).json()
+        room = server.rooms[host["code"]]
+        host_id = host["playerId"]
+        room.act(host_id, {"type": "addNpc"})
+        room.act(host_id, {"type": "start"})
+        draw_job(room, host_id)
+        room.act(*next_move(room))
+        npc = next(p for p in room.players if p["isNpc"])
+        room.turn = room.players.index(npc)
+        npc["cash"] = 1_000
+        npc["pos"] = 0
+        room.rng.randint = lambda a, b: 1
+        room.get(host_id)["stocks"]["HB"] = 10
+        room.decks["small"].pile = [{"type": "stock", "symbol": "HB", "price": 4}]
+        with client.websocket_connect(f"/ws/{room.code}?token={host['token']}") as ws:
+            phases = [ws.receive_json()["state"] for _ in range(4)]
+            assert [s["phase"] for s in phases] == ["roll", "chooseDeal", "deal", "dealDone"]
+            trade = phases[-1]["stockTrade"]
+            assert trade["waiting"] == [host_id]
+            cash_before = room.get(host_id)["cash"]
+            if respond:
+                ws.send_json({"type": "sellStock", "qty": 5, "tradeId": trade["id"]})
+            released = ws.receive_json()["state"]
+            assert released["turn"] == npc["id"] and released["stockTrade"]["waiting"] == []
+            moved = ws.receive_json()["state"]
+            assert moved["phase"] == "roll" and moved["turn"] == host_id
+            assert room.get(host_id)["cash"] == cash_before + (20 if respond else 0)
 
 
 def test_repay_and_borrow():

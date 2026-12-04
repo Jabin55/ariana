@@ -8,10 +8,12 @@ def _sale(room: Room, player: dict) -> dict | None:
     card = room.card
     if player["track"] != "rat" or not card:
         return None
-    if room.phase == "dealDone" and card["type"] == "stock" and card["price"] >= 4:
+    if room.phase in ("deal", "dealDone") and card["type"] == "stock":
         shares = player["stocks"].get(card["symbol"], 0)
-        if shares:
-            return {"type": "sellStock", "qty": shares}
+        if room.phase == "dealDone" and card["price"] >= 4 and shares:
+            return {"type": "sellStock", "qty": shares, "tradeId": room.stock_trade_id}
+        if card["price"] < 4 and player["id"] in room.stock_sale_pending and room.stock_sale_remaining():
+            return {"type": "skipStockSale", "tradeId": room.stock_trade_id}
     if room.phase == "market" and card["type"] == "offer":
         for asset in player["assets"]:
             profit = card["price"] - asset["cost"]
@@ -63,19 +65,19 @@ def _turn_move(room: Room, player: dict) -> dict | None:
         case "end" | "dealDone" | "market":
             if player["track"] == "rat" and player["bankLoan"] and cash >= player["bankLoan"] + total_expenses(player):
                 return {"type": "repay", "loan": "bank", "amount": player["bankLoan"]}
+            if room.stock_sale_remaining():
+                return None
             return {"type": "endTurn"}
     return None
 
 
-def human_can_sell(room: Room) -> bool:
+def human_can_sell_market_asset(room: Room) -> bool:
     card = room.card
-    if not card or room.phase not in ("dealDone", "market"):
+    if room.phase != "market" or not card or card["type"] != "offer":
         return False
     for p in room.players:
         if p["isNpc"] or p["track"] != "rat" or not p["connected"]:
             continue
-        if card["type"] == "stock" and p["stocks"].get(card["symbol"], 0):
-            return True
-        if card["type"] == "offer" and any(a["kind"] == card["kind"] for a in p["assets"]):
+        if any(a["kind"] == card["kind"] for a in p["assets"]):
             return True
     return False

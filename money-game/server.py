@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from game import data as D
 from game.engine import GameError, Room
-from game.npc import human_can_sell, next_move
+from game.npc import human_can_sell_market_asset, next_move
 
 STATIC = Path(__file__).parent / "static"
 ROOM_IDLE_SECONDS = 6 * 3600
@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 rooms: dict[str, Room] = {}
 sockets: dict[str, dict[str, set[WebSocket]]] = {}   # code → player_id → 소켓들
 npc_tasks: dict[str, asyncio.Task[None]] = {}
+stock_sale_tasks: dict[str, tuple[int, asyncio.Task[None]]] = {}
 
 
 async def _cleanup_loop():
@@ -46,6 +47,9 @@ async def _cleanup_loop():
             npc_task = npc_tasks.pop(code, None)
             if npc_task:
                 npc_task.cancel()
+            stock_sale_task = stock_sale_tasks.pop(code, None)
+            if stock_sale_task:
+                stock_sale_task[1].cancel()
             for socks in sockets.pop(code, {}).values():
                 for ws in socks:
                     with contextlib.suppress(Exception):
@@ -59,7 +63,7 @@ async def lifespan(app):
     try:
         yield
     finally:
-        tasks = [task, *npc_tasks.values()]
+        tasks = [task, *npc_tasks.values(), *(timer for _, timer in stock_sale_tasks.values())]
         for pending in tasks:
             pending.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -186,6 +190,7 @@ async def join_room(code: str, body: NameIn):
 
 
 async def broadcast(room: Room):
+    _schedule_stock_sale(room)
     state = room.state()
     recipients = [(pid, ws) for pid, conns in sockets.get(room.code, {}).items() for ws in conns]
     for pid, ws in recipients:
@@ -195,6 +200,33 @@ async def broadcast(room: Room):
             conns = sockets.get(room.code, {}).get(pid)
             if conns is not None:
                 conns.discard(ws)
+
+
+async def _stock_sale_timeout(room: Room, trade_id: int) -> None:
+    try:
+        while room.stock_trade_id == trade_id and (remaining := room.stock_sale_remaining()):
+            await asyncio.sleep(remaining)
+        if rooms.get(room.code) is room and room.expire_stock_sale(trade_id):
+            await broadcast(room)
+            _schedule_npc(room)
+    finally:
+        entry = stock_sale_tasks.get(room.code)
+        if entry and entry[1] is asyncio.current_task():
+            stock_sale_tasks.pop(room.code, None)
+
+
+def _schedule_stock_sale(room: Room) -> None:
+    trade_id = room.stock_trade_id
+    remaining = room.stock_sale_remaining()
+    entry = stock_sale_tasks.get(room.code)
+    if entry:
+        old_id, old_task = entry
+        if old_id == trade_id and (room.stock_sale_pending or old_task is asyncio.current_task()):
+            return
+        stock_sale_tasks.pop(room.code, None)
+        old_task.cancel()
+    if trade_id is not None and remaining:
+        stock_sale_tasks[room.code] = (trade_id, asyncio.create_task(_stock_sale_timeout(room, trade_id)))
 
 
 def _has_viewers(room: Room) -> bool:
@@ -209,7 +241,7 @@ async def _play_npc(room: Room) -> None:
                 break
             pid, action = move
             version = room.version
-            delay = NPC_TRADE_DELAY if action["type"] == "endTurn" and human_can_sell(room) else NPC_MOVE_DELAY
+            delay = NPC_TRADE_DELAY if action["type"] == "endTurn" and human_can_sell_market_asset(room) else NPC_MOVE_DELAY
             await asyncio.sleep(delay)
             if not _has_viewers(room):
                 break
