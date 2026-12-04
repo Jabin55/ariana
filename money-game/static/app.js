@@ -16,9 +16,9 @@ let wsTries = 0;
 let connected = false;
 let lastDiceKey = "";
 let endHidden = false;             // 끝난 뒤 보드를 보려고 순위 창을 닫았는지
-const JOB_FLIP_MS = 1450;
-let jobFlipUntil = 0;
-let jobFlipTimer;
+const JOB_SHUFFLE_MS = 2300;
+let jobShuffleUntil = 0;
+let jobShuffleTimer;
 const inputs = {};               // 다시 그려도 입력값이 남도록
 
 // ── 공통 도구 ──────────────────────────────────────────
@@ -124,9 +124,12 @@ function connect() {
       if (S?.code === m.state.code && ME === m.you && S.version > m.state.version) return;
       if (!S || S.status !== m.state.status) endHidden = false;
       if (m.state.status === "drawing" && (S?.status !== "drawing" || S?.code !== m.state.code)) {
-        clearTimeout(jobFlipTimer);
-        jobFlipUntil = performance.now() + JOB_FLIP_MS;
-        jobFlipTimer = setTimeout(render, JOB_FLIP_MS);
+        clearTimeout(jobShuffleTimer);
+        jobShuffleUntil = performance.now() + JOB_SHUFFLE_MS;
+        jobShuffleTimer = setTimeout(() => {
+          jobShuffleUntil = 0;
+          render();
+        }, JOB_SHUFFLE_MS);
       }
       const revealJob = m.state.status === "drawing" &&
         !S?.players.find((p) => p.id === m.you)?.jobName &&
@@ -157,6 +160,7 @@ function render() {
   const dreamScroll = document.getElementById("dream-picker")?.scrollTop;
   $app.replaceChildren(!session ? (pendingRoom ? roomEntryView() : homeView()) : !S ? h("div", { class: "home" }, h("p", { class: "muted" }, "연결하는 중…"))
     : S.status === "lobby" ? lobbyView() : S.status === "drawing" ? jobDrawView() : gameView());
+  positionJobShuffle();
   const dreamPicker = document.getElementById("dream-picker");
   if (dreamPicker && dreamScroll) dreamPicker.scrollTop = dreamScroll;
   if (focus) {
@@ -164,6 +168,25 @@ function render() {
     if (el) { el.focus(); try { el.setSelectionRange(...sel); } catch { /* number input */ } }
   }
 }
+
+function positionJobShuffle() {
+  const deck = $app.querySelector(".job-deck.shuffling");
+  if (!deck) return;
+  const cards = Array.from(deck.children);
+  const positions = cards.map((card) => ({ x: card.offsetLeft, y: card.offsetTop }));
+  const centerX = (deck.clientWidth - cards[0].offsetWidth) / 2;
+  const centerY = (deck.clientHeight - cards[0].offsetHeight) / 2;
+  cards.forEach((card, index) => {
+    const { x, y } = positions[index];
+    const target = positions[(cards.length - 1 - index + Math.floor(cards.length / 2)) % cards.length];
+    card.style.setProperty("--job-stack-x", `${centerX - x + (index % 4 - 1.5) * 9}px`);
+    card.style.setProperty("--job-stack-y", `${centerY - y + (index % 3 - 1) * 8}px`);
+    card.style.setProperty("--job-stack-turn", `${(index - (cards.length - 1) / 2) * 4}deg`);
+    card.style.setProperty("--job-target-x", `${target.x - x}px`);
+    card.style.setProperty("--job-target-y", `${target.y - y}px`);
+  });
+}
+window.addEventListener("resize", positionJobShuffle);
 
 // 처음 화면
 async function submitRoomForm(event, action) {
@@ -355,8 +378,8 @@ function lobbyView() {
 
 function jobDrawView() {
   const player = me();
-  const flipRemaining = jobFlipUntil - performance.now();
-  const flipping = !player.jobName && flipRemaining > 0;
+  const shuffleRemaining = jobShuffleUntil - performance.now();
+  const shuffling = !player.jobName && shuffleRemaining > 0;
   const pickedSlots = new Set(S.players.filter((p) => p.jobGroup === player.jobGroup).map((p) => p.jobSlot));
   const ready = S.players.filter((p) => p.jobReady).length;
   return h("main", { class: "lobby job-draw" },
@@ -372,21 +395,21 @@ function jobDrawView() {
             : h("button", { id: "confirm-job", class: "btn primary big", onclick: () => send("confirmJob") }, "직업 확인"),
         )
         : [
-          h("p", { class: "muted", role: "status" }, flipping
-            ? "게임에 나오는 직업을 확인하세요."
+          h("p", { class: "muted", role: "status" }, shuffling
+            ? "직업 카드를 뒤집어 섞고 있어요."
             : "카드를 뒤집어 섞었어요. 뒷면을 보고 한 장을 골라 주세요."),
           h("div", {
-            class: "job-deck", role: "group", "aria-label": "직업 카드",
-            style: { "--job-flip-offset": `${flipRemaining - JOB_FLIP_MS}ms` },
+            class: shuffling ? "job-deck shuffling" : "job-deck", role: "group", "aria-label": "직업 카드",
+            style: shuffling ? { "--job-shuffle-offset": `${shuffleRemaining - JOB_SHUFFLE_MS}ms`, "--job-shuffle-duration": `${JOB_SHUFFLE_MS}ms` } : null,
           }, META.jobNames.map((name, slot) => {
             const taken = pickedSlots.has(slot);
             return h("button", {
-              id: `job-slot-${slot}`, class: "job-card", disabled: flipping || taken,
-              "aria-label": flipping ? name : `직업 카드 ${slot + 1}${taken ? " (배정됨)" : ""}`,
+              id: `job-slot-${slot}`, class: "job-card", disabled: shuffling || taken,
+              "aria-label": shuffling ? name : `직업 카드 ${slot + 1}${taken ? " (배정됨)" : ""}`,
               onclick: () => send("pickJob", { slot }),
-            }, h("span", { class: `job-card-inner${flipping ? " flipping" : ""}`, "aria-hidden": "true" },
-              flipping && h("span", { class: "job-face job-front" }, name),
-              h("span", { class: "job-face job-back" }, taken && !flipping ? "배정됨" : slot + 1),
+            }, h("span", { class: "job-card-inner", "aria-hidden": "true" },
+              shuffling && h("span", { class: "job-face job-front" }, name),
+              h("span", { class: "job-face job-back" }, shuffling ? "◆" : taken ? "배정됨" : slot + 1),
             ));
           })),
         ],
@@ -400,10 +423,7 @@ function jobDrawView() {
         !p.connected && h("span", { class: "badge off" }, "연결 안 됨"),
         h("span", { class: "muted small job-participant-status" }, p.jobReady ? p.jobName : p.jobName ? "직업 확인 중" : "카드 고르는 중"),
       ))),
-      h("div", { class: "row job-draw-actions" },
-        hostClaim(),
-        isHost() && h("button", { class: "btn", onclick: () => send("backToLobby") }, "대기실로 돌아가기"),
-      ),
+      hostClaim(),
     ),
   );
 }

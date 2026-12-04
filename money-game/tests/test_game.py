@@ -143,18 +143,20 @@ def test_job_draw_reveals_only_picked_cards_and_waits_for_everyone():
     assert host["jobName"] == shown["jobName"] and guest["jobName"] != host["jobName"]
 
 
-def test_job_draw_can_restart_when_a_player_disconnects():
+def test_host_can_return_to_lobby_only_after_the_game_ends():
     room = Room("WAIT", seed=2)
     host = room.add_player("방장")
-    guest = room.add_player("친구")
     room.act(host["id"], {"type": "start"})
-    draw_job(room, host["id"])
-    room.act(host["id"], {"type": "backToLobby"})
-    room.act(host["id"], {"type": "kick", "player": guest["id"]})
-    room.act(host["id"], {"type": "start"})
-    assert room.public_player(host)["jobName"] is None
-    draw_job(room, host["id"])
+    room.act(host["id"], {"type": "pickJob", "slot": 0})
+    drawn = room.public_player(host)["jobName"]
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "backToLobby"})
+    assert room.status == "drawing" and room.public_player(host)["jobName"] == drawn
+    room.act(host["id"], {"type": "confirmJob"})
     assert room.status == "playing"
+    room.act(host["id"], {"type": "endGame"})
+    room.act(host["id"], {"type": "backToLobby"})
+    assert room.status == "lobby"
 
 
 def test_payday_claim_only_during_own_turn_and_expires_when_skipped():

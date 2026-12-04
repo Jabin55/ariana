@@ -750,8 +750,8 @@ class Room:
 
     def _a_back_to_lobby(self, p, a, is_host):
         self._need_host(is_host)
-        if self.status not in ("drawing", "ended"):
-            raise GameError("직업을 뽑는 중이거나 게임이 끝났을 때 돌아갈 수 있어요.")
+        if self.status != "ended":
+            raise GameError("게임이 끝난 뒤에 할 수 있어요.")
         self.status = "lobby"
         self._reset_game_state()
         self._log("대기실로 돌아왔어요. 방장이 다시 시작할 수 있어요.", "big")

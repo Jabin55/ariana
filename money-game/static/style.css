@@ -109,7 +109,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 
 /* ── 직업 뽑기 ── */
 .job-panel { padding: 24px; text-align: center; }
-.job-deck { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.job-deck { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
 .job-card {
   min-width: 0; min-height: 84px; padding: 0; border: 0; border-radius: 10px;
   background: transparent; color: var(--ink); perspective: 650px; cursor: pointer;
@@ -120,13 +120,24 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
   position: relative; display: block; height: 84px; transform-style: preserve-3d;
   transform: rotateY(180deg);
 }
-.job-card-inner.flipping { animation: job-flip 1.4s var(--job-flip-offset) both; }
+.job-deck.shuffling .job-card {
+  animation: job-shuffle var(--job-shuffle-duration) var(--job-shuffle-offset) both;
+}
+.job-deck.shuffling .job-card-inner {
+  animation: job-flip var(--job-shuffle-duration) var(--job-shuffle-offset) both;
+}
 @keyframes job-flip {
-  0%, 65% { transform: rotateY(0); }
-  100% { transform: rotateY(180deg); }
+  0%, 28% { transform: rotateY(0); }
+  45%, 100% { transform: rotateY(180deg); }
+}
+@keyframes job-shuffle {
+  0%, 45% { transform: none; }
+  66%, 74% { transform: translate(var(--job-stack-x), var(--job-stack-y)) rotate(var(--job-stack-turn)) scale(.84); }
+  94%, 100% { transform: translate(var(--job-target-x), var(--job-target-y)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .job-card-inner.flipping { animation-timing-function: steps(1, end); }
+  .job-deck.shuffling .job-card { animation: none; }
+  .job-deck.shuffling .job-card-inner { animation-timing-function: steps(1, end); }
 }
 .job-face {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 7px;
@@ -135,7 +146,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .job-front { border: 1px solid var(--line); background: #faf8f2; }
 .job-back { transform: rotateY(180deg); border: 1px solid #1e40af; background: #263c71; color: #fff; }
 .job-card:hover:not(:disabled) .job-back { background: #315ab3; }
-.job-card:disabled .job-card-inner:not(.flipping) .job-back { background: #e6e9f0; border-color: #d7dce6; color: #4b5563; }
+.job-deck:not(.shuffling) .job-card:disabled .job-back { background: #e6e9f0; border-color: #d7dce6; color: #4b5563; }
 .job-result {
   display: grid; justify-items: center; gap: 10px; margin-top: 18px; padding: 22px;
   border: 1px solid #ccd7f2; border-radius: 12px; background: #f1f5ff;
@@ -143,7 +154,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .job-result strong { font-size: clamp(22px, 4vw, 32px); }
 .job-result p { margin: 0; }
 .job-participant-status { margin-left: auto; overflow-wrap: anywhere; text-align: right; }
-.job-draw-actions { margin-top: 12px; }
+.job-draw .plist + .btn { margin-top: 12px; }
 @media (max-width: 520px) {
   .job-panel { padding: 16px; }
   .job-deck { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
