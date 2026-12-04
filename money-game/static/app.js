@@ -482,10 +482,10 @@ function gameView() {
         },
       }, "주식 팔기 · ", h("span", { "data-stock-sale-clock": true }, stockSaleCountdown())),
       hostClaim(),
+      h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", disabled: waitingSellers.length > 0, onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny warn", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
       S.status === "ended" && endHidden && h("button", { class: "btn tiny", onclick: () => { endHidden = false; render(); } }, "순위 보기"),
-      h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
       leaveButton(),
     ),
     h("div", { class: "game" },
@@ -564,7 +564,7 @@ function boardView(m, myTurn) {
   const wideColumns = Math.min(8, Math.floor(slots / 4) + 1);
   const wideRows = slots / 2 + 2 - wideColumns;
   const fastCells = fast ? perimeter(wideColumns, wideRows) : null;
-  const heading = fast ? "패스트트랙" : "쥐경주";
+  const heading = fast ? "패스트트랙" : "쳇바퀴";
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("div", { class: "track-title" },
@@ -581,7 +581,7 @@ function boardView(m, myTurn) {
         },
       },
         h("span", {}, "내 위치"), h("span", {}, ": "), h("strong", {}, tiles[m.pos].label),
-        h("span", {}, "칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
+        h("span", {}, "내 칸"), h("span", {}, ": "), h("strong", {}, `${m.pos + 1}/${spaces.length}칸`)),
     ),
     h("div", { class: "track-board", style: { "--compact-rows": compactRows, "--wide-columns": wideColumns, "--wide-rows": wideRows } },
       h("div", { class: "track-hub" },
