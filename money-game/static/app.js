@@ -773,11 +773,14 @@ function centerView(myTurn) {
     case "deal":
       if (c.type === "stock") {
         const q = Number(inputs.buyQty) || 0;
-        A.push(h("div", { class: "row" },
-          input("buyQty", { type: "number", min: 1, step: 10, placeholder: "주식 수", style: { width: "120px" }, oninput: () => render() }),
-          h("button", { class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
-            q > 0 ? `${q.toLocaleString()}주 사기 (${won(q * c.price)}${loanNote(q * c.price)})` : "사기"),
-          h("button", { class: "btn", onclick: () => send("pass") }, "안 사기")),
+        // [주식 수 입력칸] [사기 (금액, 대출 금액)] [안 사기]를 한 줄에 나란히 둔다.
+        const cost = q * c.price;
+        const loan = Math.max(0, Math.ceil((cost - m.cash) / META.bankUnit) * META.bankUnit);
+        A.push(h("div", { class: "stock-buy-wrap" }, h("div", { class: "stock-buy" },
+          input("buyQty", { type: "number", min: 1, step: 10, placeholder: "주식 수", "aria-label": "살 주식 수", oninput: () => render() }),
+          h("button", { id: "buy-stock", class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
+            q > 0 ? `사기 (${won(cost)}${loan > 0 ? `, 대출 ${won(loan)}` : ""})` : "사기"),
+          h("button", { id: "pass-stock", class: "btn", onclick: () => send("pass") }, "안 사기"))),
           h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`));
       } else {
         A.push(h("div", { class: "row" },

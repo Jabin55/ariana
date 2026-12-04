@@ -441,6 +441,16 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .card.fast { border-color: #fcd34d; } .card.fast .kind { color: var(--gold); }
 
 .actions { display: flex; flex-direction: column; gap: 8px; }
+.stock-buy { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; gap: 6px; align-items: stretch; }
+.stock-buy .input { width: 100%; min-width: 0; }
+.center .stock-buy .btn { line-height: 1.25; word-break: keep-all; }
+.stock-buy #pass-stock { white-space: nowrap; }
+.stock-buy-wrap { container-type: inline-size; }
+/* 휴대폰처럼 가운데 칸이 좁으면 입력칸을 위에, 사기·안 사기 버튼을 그 아래 한 줄에 둔다. */
+@container (max-width: 17rem) {
+  .stock-buy { grid-template-columns: minmax(0, 1fr) auto; }
+  .stock-buy .input { grid-column: 1 / -1; }
+}
 .sellbox { border: 1px dashed #a78bfa; border-radius: 10px; padding: 10px; background: #faf5ff; }
 .sellbox h4 { margin: 0 0 6px; }
 
