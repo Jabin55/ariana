@@ -73,6 +73,16 @@ app = FastAPI(title="월급쟁이 탈출", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+@app.middleware("http")
+async def no_stale_files(request, call_next):
+    """화면 파일(HTML·CSS·JS)은 브라우저가 옛 버전을 쓰지 않고 매번 새 버전인지 확인하게 한다."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".css", ".js")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
