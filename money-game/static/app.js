@@ -954,8 +954,7 @@ function centerView(myTurn) {
       } else {
         A.push(h("div", { class: "row" },
           h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),
-          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")),
-          buyPreview(m, c.down, c.cf, c.cost - c.down, c.name));
+          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
       }
       break;
     case "dealDone": {
@@ -1043,26 +1042,6 @@ function ledgerList(m, limit = LEDGER_SHOW) {
     ))) : h("p", { class: "muted small" }, "아직 돈이 오간 기록이 없어요.");
 }
 const LEDGER_SHOW = 40;
-// 사기 전에: 사면 재무제표가 어떻게 바뀌는지 미리 보여 준다.
-function buyPreview(m, pay, cfGain, debtGain, what) {
-  const k = m.calc;
-  const short = Math.max(0, pay - m.cash);
-  const loan = short ? Math.ceil(short / META.bankUnit) * META.bankUnit : 0;
-  const interest = loan / META.bankUnit * META.bankRate;
-  const cashAfter = m.cash - pay + loan;
-  const rows = [
-    ["현금", `${won(m.cash)} − ${won(pay)}${loan ? ` + 대출 ${won(loan)}` : ""}`, won(cashAfter)],
-    cfGain && !manualCalc() && ["불로소득", `${won(k.passive)} + ${won(cfGain)}`, won(k.passive + cfGain)],
-    interest && ["총지출", `${won(k.expenses)} + 대출 이자 ${won(interest)}`, won(k.expenses + interest)],
-    (cfGain || interest) && !manualCalc() && ["월급날 받는 돈", `${signed(k.cashflow)} ${cfGain ? `+ ${won(cfGain)}` : ""}${interest ? ` − ${won(interest)}` : ""}`, signed(k.cashflow + cfGain - interest)],
-    (debtGain + loan) && ["부채", `+ ${won(debtGain + loan)}`, null],
-  ].filter(Boolean);
-  return h("div", { class: "buy-preview" },
-    h("div", { class: "small" }, h("b", {}, `${what}을(를) 사면 이렇게 바뀌어요`)),
-    h("table", {}, rows.map(([label, calc, after]) =>
-      h("tr", {}, h("th", { scope: "row" }, label), h("td", {}, calc), h("td", {}, after ? `= ${after}` : "")))),
-  );
-}
 
 function statement(m) {
   const k = m.calc;
