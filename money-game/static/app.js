@@ -755,23 +755,45 @@ function boardDice(m, myTurn) {
   return h("button", { class: "btn primary", onclick: () => send("roll", { dice: 1 }) }, "🎲 주사위 굴리기");
 }
 
+function priceRange([low, high]) {
+  return low === high ? won(low) : `${won(low)} ~ ${won(high)}`;
+}
+
 function cardView(c) {
   if (!c) return null;
   const kindLabel = { small: "작은 기회", big: "큰 기회", market: "시장 소식", spend: "소비", fast: "패스트트랙" }[c.deck];
-  let title = "", body = null, rows = [];
+  let title = "", body = null, rows = [], note = null;
   if (c.type === "stock") {
     title = `${META.stocks[c.symbol]} 주식`;
-    rows = [["1주 가격", won(c.price)], ["배당", "없음"]];
-    body = "이 종목을 가진 사람은 누구나 지금 이 가격에 팔 수 있어요.";
+    rows = [["종목 코드", c.symbol], ["1주 거래가", won(c.price)], ["배당 수익률", "0%"]];
+    const range = META.stockPriceRanges?.[c.symbol];
+    if (range) rows.push(["게임 내 거래 범위", priceRange(range)]);
+    note = "카드를 뽑은 사람은 살 수 있고, 쳇바퀴에서 이 종목을 가진 사람은 누구나 같은 1주 가격에 팔 수 있어요.";
   } else if (c.type === "asset") {
     title = c.name; body = c.text;
     rows = [["가격", won(c.cost)], ["계약금", won(c.down)], ["대출", won(c.cost - c.down)], ["월 현금흐름", signed(c.cf)]];
+    if (c.deck === "big") {
+      const annualReturn = (12 * c.cf / c.down).toLocaleString("ko-KR", { style: "percent", maximumFractionDigits: 1 });
+      rows.push(["계약금 기준 연 수익률", annualReturn]);
+      const range = META.marketOfferRanges?.[c.kind];
+      if (range) rows.push(["시장 카드 매각 제안가", priceRange(range)]);
+      note = "연 수익률은 (월 현금흐름 × 12) ÷ 계약금이에요. 매각 제안은 해당 시장 카드가 나올 때 적용돼요.";
+    }
   } else if (c.type === "split" || c.type === "delist") {
     title = c.type === "split" ? "주식 분할" : "상장 폐지"; body = c.text;
   } else if (c.deck === "market") {
-    title = { offer: "매수 제안", boost: "수익 증가", repair: "수리비", none: "조용한 시장" }[c.type];
     body = c.text;
-    if (c.type === "offer") rows = [["대상", META.kindNames[c.kind]], ["사겠다는 값 (1개당)", won(c.price)]];
+    const kind = META.kindNames[c.kind];
+    const event = { offer: "매수 제안", boost: "수익 증가", repair: "수리비", none: "조용한 시장" }[c.type];
+    title = kind ? `${kind} ${event}` : event;
+    if (c.type === "offer") {
+      rows = [["매각 대상", kind], ["제안가 (자산당)", won(c.price)]];
+      note = "쳇바퀴에서 이 자산을 가진 참가자는 누구나 팔 수 있어요. 매각 대금에서 남은 대출 원금을 정산해요.";
+    } else if (c.type === "boost") {
+      rows = [["월 수입 증가 (자산당)", signed(c.amount)], ["적용 대상", "쳇바퀴의 모든 보유자"]];
+    } else if (c.type === "repair") {
+      rows = [["수리비 (자산당)", won(c.amount)], ["부담하는 사람", "카드를 뽑은 보유자"]];
+    }
   } else if (c.deck === "spend") {
     title = c.name; rows = [["낸 돈", won(c.paid)]];
     body = "꼭 필요했을까요? 이런 지출이 자산을 모을 돈을 줄여요.";
@@ -786,7 +808,8 @@ function cardView(c) {
   }
   return h("div", { class: "card " + c.deck },
     h("div", { class: "kind" }, kindLabel), h("h3", {}, title), body && h("div", {}, body),
-    rows.length > 0 && h("dl", {}, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])));
+    rows.length > 0 && h("dl", {}, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+    note && h("p", { class: "card-note muted small" }, note));
 }
 
 function loanNote(cost) {
@@ -902,9 +925,9 @@ function centerView(myTurn) {
     if (mine.length) {
       out.push(h("div", { class: "sellbox" }, h("h4", {}, "내 자산 팔기"),
         mine.map((a) => h("div", { class: "row", style: { marginBottom: "4px" } },
-          h("span", {}, a.name, h("span", { class: "muted small" }, ` (대출 ${won(a.mortgage)}, 월 ${signed(a.cf)})`)),
+          h("span", {}, a.name, h("span", { class: "muted small" }, ` (상환할 원금 ${won(a.mortgage)} · 매각 후 월 현금흐름 변화 ${signed(-a.cf)})`)),
           h("button", { class: "btn tiny", onclick: () => send("sellAsset", { asset: a.id }) },
-            `팔기 → ${signed(c.price - a.mortgage)}`)))));
+            `팔기 · 정산액 ${signed(c.price - a.mortgage)}`)))));
     }
   }
 

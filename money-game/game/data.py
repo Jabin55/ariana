@@ -146,29 +146,29 @@ SMALL_DEALS = (
 # ── 큰 기회 ─────────────────────────────────────────────
 BIG_DEALS = [
     {"type": "asset", "kind": "multi", "name": "4세대 다가구주택", "cost": 60000, "down": 3000, "cf": 300,
-     "text": "네 가구가 월세를 내는 건물입니다."},
+     "text": "주택가의 4세대가 모두 임대 중이라 매입 직후 월세를 받을 수 있어요. 보일러와 공용 시설 관리는 건물주가 맡아요."},
     {"type": "asset", "kind": "multi", "name": "6세대 다가구주택", "cost": 85000, "down": 4000, "cf": 440,
-     "text": "대학가 근처라 공실이 거의 없어요."},
+     "text": "대학가 도보권이라 학생 임차 수요가 꾸준해요. 학기 교체기에 계약이 한꺼번에 끝날 수 있어요."},
     {"type": "asset", "kind": "multi", "name": "8세대 원룸 건물", "cost": 100000, "down": 5000, "cf": 560,
-     "text": "관리비 부담이 있지만 수입이 큽니다."},
+     "text": "직장인 수요가 많은 지역의 8세대 원룸 건물이에요. 여러 세대에서 월세를 받는 만큼 공용부 관리 부담도 커요."},
     {"type": "asset", "kind": "multi", "name": "노후 다가구주택", "cost": 50000, "down": 2500, "cf": 120,
-     "text": "수리비가 많이 들어 현금흐름이 작아요."},
+     "text": "오래된 주택을 낮은 계약금에 살 수 있어요. 설비를 자주 손봐야 해서 월세에서 실제로 남는 돈은 적어요."},
     {"type": "asset", "kind": "shop", "name": "1층 상가", "cost": 80000, "down": 4000, "cf": 500,
-     "text": "편의점이 장기 임차 중인 상가입니다."},
+     "text": "대로변 1층을 편의점이 장기 임차 중이에요. 인수하면 바로 임대료를 받지만 수입이 한 임차인에게 집중돼요."},
     {"type": "asset", "kind": "shop", "name": "신축 상가 분양", "cost": 70000, "down": 2500, "cf": -30,
-     "text": "아직 임차인이 없어 대출 이자만 나가요."},
+     "text": "입주가 시작된 단지 앞 신축 상가예요. 현재 공실이라 임대료 수입 없이 매달 대출 이자가 나가요."},
     {"type": "asset", "kind": "cafe", "name": "동네 카페 인수", "cost": 5000, "down": 2500, "cf": 240,
-     "text": "단골이 많은 카페를 인수합니다. 직원이 운영해요."},
+     "text": "주택가 단골 손님이 많은 카페예요. 기존 직원이 운영을 맡고, 평일 매출은 주변 주민의 방문에 달려 있어요."},
     {"type": "asset", "kind": "cafe", "name": "프랜차이즈 분식점", "cost": 7000, "down": 2000, "cf": 220,
-     "text": "본사 지원이 있는 분식점입니다."},
+     "text": "학원가의 분식점을 인수해요. 본사가 식자재 공급과 운영 교육을 지원하고, 매출은 방학의 영향을 받아요."},
     {"type": "asset", "kind": "carwash", "name": "셀프 세차장", "cost": 8000, "down": 1500, "cf": 300,
-     "text": "무인 운영 세차장. 주말에 손님이 몰려요."},
+     "text": "차량 통행이 많은 길목의 무인 세차장이에요. 주말에 손님이 몰리고, 장비를 정기적으로 점검해야 해요."},
     {"type": "asset", "kind": "parking", "name": "도심 주차장 부지", "cost": 30000, "down": 2000, "cf": 160,
-     "text": "주차장으로 쓰다가 나중에 개발할 수도 있어요."},
+     "text": "업무지구 방문객에게 주차 공간을 빌려주고 있어요. 현재 수입은 주차료에서 나오고, 개발 여부는 지구 계획에 달려 있어요."},
     {"type": "asset", "kind": "laundry", "name": "코인 빨래방", "cost": 6000, "down": 1200, "cf": 200,
-     "text": "원룸촌 한가운데 있는 빨래방입니다."},
+     "text": "1인 가구가 많은 원룸촌의 무인 빨래방이에요. 세탁 수요가 꾸준하고 전기료와 장비 관리비가 매달 들어요."},
     {"type": "asset", "kind": "multi", "name": "경매 다가구주택", "cost": 40000, "down": 2000, "cf": 260,
-     "text": "경매로 시세보다 싸게 나왔어요."},
+     "text": "임대 중인 다가구주택이 경매에 나왔어요. 다른 다가구 매물보다 매입 부담이 낮고, 인수 뒤 설비 상태를 점검해야 해요."},
 ]
 
 KIND_NAMES = {
@@ -189,8 +189,8 @@ MARKET_CARDS = [
     {"type": "offer", "kind": "villa", "price": 14000, "text": "투룸 빌라를 사려는 사람이 나타났어요."},
     {"type": "offer", "kind": "land", "price": 8000, "text": "토지에 신도시 개발이 확정됐어요!"},
     {"type": "offer", "kind": "land", "price": 4000, "text": "공장 부지를 찾는 회사가 토지를 사겠대요."},
-    {"type": "offer", "kind": "gold", "price": 600, "text": "금값 폭등! 금 10돈을 600에 팔 수 있어요."},
-    {"type": "offer", "kind": "gold", "price": 450, "text": "금값이 올랐어요. 금 10돈을 450에 팔 수 있어요."},
+    {"type": "offer", "kind": "gold", "price": 600, "text": "안전자산 수요가 몰리자 귀금속 업체가 금을 사들이고 있어요."},
+    {"type": "offer", "kind": "gold", "price": 450, "text": "금값이 오르자 귀금속 상인이 보유 중인 금을 매입하겠다고 제안했어요."},
     {"type": "offer", "kind": "multi", "price": 110000, "text": "부동산 회사가 다가구주택을 통째로 사겠대요."},
     {"type": "offer", "kind": "multi", "price": 90000, "text": "다가구주택 매수 희망자가 나타났어요."},
     {"type": "offer", "kind": "shop", "price": 120000, "text": "대기업이 1층 상가를 사려고 해요."},
@@ -199,12 +199,27 @@ MARKET_CARDS = [
     {"type": "offer", "kind": "parking", "price": 60000, "text": "주차장 부지에 오피스텔 개발 계획! 높은 값에 팔 수 있어요."},
     {"type": "offer", "kind": "laundry", "price": 12000, "text": "빨래방을 사겠다는 사람이 나타났어요."},
     {"type": "offer", "kind": "vending", "price": 1200, "text": "자판기·기계를 사겠다는 업체가 있어요."},
-    {"type": "boost", "kind": "vending", "amount": 10, "text": "자판기·기계 수익이 늘었어요! 보유자 전원 1대당 월 +10."},
-    {"type": "boost", "kind": "cafe", "amount": 20, "text": "동네 맛집으로 소문났어요! 카페·음식점 보유자 전원 월 +20."},
-    {"type": "repair", "kind": "multi", "amount": 500, "text": "다가구주택 보일러 고장! 보유한 경우 1채당 500을 냅니다."},
-    {"type": "repair", "kind": "villa", "amount": 200, "text": "빌라 누수 수리! 보유한 경우 1채당 200을 냅니다."},
+    {"type": "boost", "kind": "vending", "amount": 10, "text": "주변 유동 인구가 늘면서 자판기와 오락 기계 매출이 꾸준히 늘었어요."},
+    {"type": "boost", "kind": "cafe", "amount": 20, "text": "동네가 맛집 거리로 알려지면서 꾸준히 찾는 손님이 늘었어요."},
+    {"type": "repair", "kind": "multi", "amount": 500, "text": "난방 점검에서 보일러 결함이 발견됐어요. 해당 건물은 수리를 진행합니다."},
+    {"type": "repair", "kind": "villa", "amount": 200, "text": "장마 뒤 빌라에 누수가 확인돼 수리 업체를 불렀어요."},
     {"type": "none", "text": "부동산 시장이 조용합니다. 아무 일도 일어나지 않았어요."},
 ]
+
+
+def _price_ranges(cards: list[dict], card_type: str, key: str) -> dict[str, tuple[int, int]]:
+    """같은 종목이나 자산 분류에 실제로 나오는 거래 가격의 최저·최고값."""
+    ranges = {}
+    for card in cards:
+        if card["type"] == card_type:
+            group, price = card[key], card["price"]
+            low, high = ranges.get(group, (price, price))
+            ranges[group] = (min(low, price), max(high, price))
+    return ranges
+
+
+STOCK_PRICE_RANGES = _price_ranges(SMALL_DEALS, "stock", "symbol")
+MARKET_OFFER_RANGES = _price_ranges(MARKET_CARDS, "offer", "kind")
 
 # ── 소비 카드 ───────────────────────────────────────────
 SPENDING_CARDS = [

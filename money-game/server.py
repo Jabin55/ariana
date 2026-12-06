@@ -94,6 +94,7 @@ def meta():
     return {
         "ratBoard": D.RAT_BOARD, "spaceNames": D.SPACE_NAMES, "fastBoard": D.FAST_BOARD,
         "dreams": D.DREAMS, "stocks": D.STOCKS, "loanNames": D.LOAN_NAMES, "kindNames": D.KIND_NAMES,
+        "stockPriceRanges": D.STOCK_PRICE_RANGES, "marketOfferRanges": D.MARKET_OFFER_RANGES,
         "jobNames": [job["name"] for job in D.JOBS],
         "bankUnit": D.BANK_UNIT, "bankRate": D.BANK_RATE, "fastGoal": D.FAST_GOAL,
         "fastMultiplier": D.FAST_MULTIPLIER,

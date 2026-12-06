@@ -486,6 +486,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0 0; }
 .card dt { color: var(--muted); }
 .card dd { margin: 0; font-weight: 700; }
+.card .card-note { margin: 8px 0 0; }
 .card:is(.market, .spend, .small, .big) {
   background: var(--deck-tint); border-color: var(--deck-face);
 }
