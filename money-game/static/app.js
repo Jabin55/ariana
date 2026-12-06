@@ -950,8 +950,7 @@ function centerView(myTurn) {
           h("button", { id: "buy-stock", class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
             q > 0 ? `사기 (${won(cost)}${loan > 0 ? `, 대출 ${won(loan)}` : ""})` : "사기"),
           h("button", { id: "pass-stock", class: "btn", onclick: () => send("pass") }, "안 사기"))),
-          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`),
-          q > 0 && buyPreview(m, cost, 0, 0, `${META.stocks[c.symbol]} ${q.toLocaleString()}주`));
+          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`));
       } else {
         A.push(h("div", { class: "row" },
           h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),
