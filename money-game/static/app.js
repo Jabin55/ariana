@@ -796,7 +796,6 @@ function cardView(c) {
     }
   } else if (c.deck === "spend") {
     title = c.name; rows = [["낸 돈", won(c.paid)]];
-    body = "꼭 필요했을까요? 이런 지출이 자산을 모을 돈을 줄여요.";
   } else if (c.deck === "fast") {
     if (c.type === "payday") title = "자유 월급날";
     else if (c.type === "invest") { title = c.name; rows = [["투자금", won(c.cost)], ["자유 현금흐름", "+" + won(c.cf)]]; }
@@ -967,9 +966,6 @@ function centerView(myTurn) {
         h("b", { "data-stock-sale-clock": true }, stockSaleCountdown())));
       break;
     }
-    case "market":
-      A.push(h("div", { class: "muted small" }, "자산을 가진 사람이 팔 시간을 준 뒤 차례를 끝내세요."));
-      break;
     case "charity": {
       const amt = Math.round(m.calc.income * 0.1);
       A.push(h("p", {}, `총수입의 10%(${won(amt)})를 기부하면 다음 3번은 주사위를 2개까지 굴릴 수 있어요.`),
