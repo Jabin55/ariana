@@ -599,6 +599,11 @@ dialog li { margin-bottom: 6px; }
 .buy-preview th { text-align: left; white-space: nowrap; padding: 2px 8px 2px 0; font-weight: 700; }
 .buy-preview td { padding: 2px 0; overflow-wrap: anywhere; }
 .buy-preview td:last-child { text-align: right; font-weight: 800; white-space: nowrap; padding-left: 6px; }
+@container (max-width: 27rem) {
+  .buy-preview tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 5px; }
+  .buy-preview th { grid-column: 1 / -1; white-space: normal; }
+  .buy-preview td:last-child { white-space: normal; padding-left: 0; }
+}
 
 /* 재무 칸이 좁을 때(좁은 화면의 패스트트랙 가운데 공간 등): 현금·현금흐름을 세로로 쌓고, 표의 항목 이름은 칸 안에서 줄바꿈(금액은 한 줄 유지) */
 .fs { container-type: inline-size; }
