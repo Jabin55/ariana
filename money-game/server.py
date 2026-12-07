@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import secrets
 import time
 from pathlib import Path
+from collections import deque
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -30,6 +32,13 @@ MAX_ROOMS = 500
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # I, O 제외 (1, 0과 헷갈림)
 NPC_MOVE_DELAY = 0.8
 NPC_TRADE_DELAY = 6.0
+# ── 악용 막기 ──
+WS_MAX_MESSAGE = 4096            # 한 번에 보내는 메시지 최대 크기 (바이트)
+WS_RATE = (30, 5.0)              # 한 연결에서 5초에 30개까지
+WS_MAX_PER_PLAYER = 6            # 한 참가자가 동시에 여는 연결 수
+# 한 학교(같은 IP)에서 한 반이 함께 접속해도 걸리지 않을 만큼 넉넉하게
+CREATE_RATE = (60, 60.0)         # 한 IP에서 1분에 방 만들기 60개까지
+JOIN_RATE = (300, 60.0)          # 한 IP에서 1분에 방 참가 300개까지
 logger = logging.getLogger(__name__)
 
 rooms: dict[str, Room] = {}
@@ -69,7 +78,8 @@ async def lifespan(app):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-app = FastAPI(title="월급쟁이 탈출", lifespan=lifespan)
+# 자동 API 문서(/docs 등)는 학생에게 필요 없으니 끈다
+app = FastAPI(title="월급쟁이 탈출", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -77,6 +87,13 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 async def no_stale_files(request, call_next):
     """화면 파일(HTML·CSS·JS)은 브라우저가 옛 버전을 쓰지 않고 매번 새 버전인지 확인하게 한다."""
     response = await call_next(request)
+    # 보안 헤더: 다른 사이트의 스크립트·삽입(iframe)을 막는다
+    response.headers.setdefault("Content-Security-Policy",
+        "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
     path = request.url.path
     if path == "/" or path.endswith((".html", ".css", ".js")):
         response.headers["Cache-Control"] = "no-cache"
@@ -101,9 +118,43 @@ def meta():
     }
 
 
+_hits: dict[str, deque] = {}
+
+
+def _rate_ok(key: str, limit: tuple[int, float]) -> bool:
+    count, window = limit
+    now = time.monotonic()
+    q = _hits.setdefault(key, deque())
+    while q and now - q[0] > window:
+        q.popleft()
+    if len(q) >= count:
+        return False
+    q.append(now)
+    if len(_hits) > 20000:       # 오래된 기록이 쌓이지 않게
+        for k in [k for k, v in _hits.items() if not v or now - v[-1] > 600]:
+            _hits.pop(k, None)
+    return True
+
+
+def _client_ip(request: Request) -> str:
+    # Render는 Cloudflare 뒤에 있어 실제 접속 주소를 이 헤더로 알려 준다
+    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+
+
+def _limit(request: Request, kind: str = "create") -> None:
+    if not _rate_ok(f"{kind}:{_client_ip(request)}", JOIN_RATE if kind == "join" else CREATE_RATE):
+        raise HTTPException(429, "요청이 너무 많아요. 잠시 뒤 다시 해 보세요.")
+
+
+def _strict_json(text: str):
+    def bad(c):
+        raise ValueError(c)
+    return json.loads(text, parse_constant=bad)   # NaN, Infinity 같은 값은 받지 않는다
+
+
 class NameIn(BaseModel):
-    name: str
-    dream: str | None = None
+    name: str = Field(max_length=100)
+    dream: str | None = Field(default=None, max_length=64)
     hostSetupToken: str | None = Field(default=None, max_length=64)
     spectate: bool = False   # 방을 만든 사람이 플레이하지 않고 관전 화면으로 들어올 때
 
@@ -144,7 +195,8 @@ def _session_info(room: Room, player: dict) -> dict:
 
 
 @app.post("/api/rooms/setup")
-async def setup_room(body: RoomSetupIn):
+async def setup_room(request: Request, body: RoomSetupIn):
+    _limit(request)
     name = body.roomName.strip()
     if not name:
         raise HTTPException(400, "방 이름을 입력하세요.")
@@ -155,7 +207,8 @@ async def setup_room(body: RoomSetupIn):
 
 
 @app.post("/api/rooms")
-async def create_room(body: NameIn):
+async def create_room(request: Request, body: NameIn):
+    _limit(request)
     room = _new_room()
     try:
         p = room.add_player(body.name, dream=body.dream)
@@ -166,8 +219,9 @@ async def create_room(body: NameIn):
 
 
 @app.post("/api/rooms/fast-preview")
-async def fast_preview_room():
+async def fast_preview_room(request: Request):
     """패스트트랙이 어떻게 생겼는지 바로 볼 수 있도록, 이미 탈출한 상태로 시작하는 연습 방을 만든다."""
+    _limit(request)
     room = _new_room(name="패스트트랙 미리 보기", mode="full")
     me = room.add_player("나", dream=D.DREAMS[0]["id"])
     room.add_player("컴퓨터 상대", npc=True)
@@ -187,7 +241,8 @@ async def room_info(code: str):
 
 
 @app.post("/api/rooms/{code}/join")
-async def join_room(code: str, body: NameIn):
+async def join_room(request: Request, code: str, body: NameIn):
+    _limit(request, "join")
     room = _find_room(code)
     if body.hostSetupToken is not None:
         if not room.setup_token or not secrets.compare_digest(room.setup_token.encode(), body.hostSetupToken.encode()):
@@ -313,14 +368,31 @@ async def ws_endpoint(ws: WebSocket, code: str, token: str = ""):
         await ws.close()
         return
     pid = player["id"]
+    if len(sockets.get(room.code, {}).get(pid, ())) >= WS_MAX_PER_PLAYER:
+        await ws.send_json({"type": "error", "message": "이 참가 정보로 열린 화면이 너무 많아요. 다른 창을 닫아 주세요."})
+        await ws.close()
+        return
     sockets.setdefault(room.code, {}).setdefault(pid, set()).add(ws)
     _set_connected(room, pid)
     room.touched = time.time()
     await broadcast(room)
     _schedule_npc(room)
     try:
+        recent: deque = deque()
         while True:
-            msg = await ws.receive_json()
+            text = await ws.receive_text()
+            if len(text) > WS_MAX_MESSAGE:
+                continue
+            now = time.monotonic()
+            while recent and now - recent[0] > WS_RATE[1]:
+                recent.popleft()
+            if len(recent) >= WS_RATE[0]:
+                continue                     # 너무 빨리 보내는 메시지는 버린다
+            recent.append(now)
+            try:
+                msg = _strict_json(text)
+            except ValueError:
+                continue
             if not isinstance(msg, dict):
                 continue
             if msg.get("type") == "ping":
@@ -333,6 +405,10 @@ async def ws_endpoint(ws: WebSocket, code: str, token: str = ""):
                 room.act(pid, msg)
             except GameError as e:
                 await ws.send_json({"type": "error", "message": str(e)})
+                continue
+            except Exception:
+                logger.exception("unexpected error in room %s action %r", room.code, msg.get("type"))
+                await ws.send_json({"type": "error", "message": "처리할 수 없는 요청이에요."})
                 continue
             # 내보낸 사람의 연결 끊기
             for gone in set(sockets.get(room.code, {})) - {p["id"] for p in room.players + room.spectators}:

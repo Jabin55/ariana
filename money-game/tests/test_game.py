@@ -1026,3 +1026,16 @@ def test_ranking_tie_on_progress_breaks_by_net_worth_not_cash():
     assert room.ranking() == [b["id"], a["id"]]
     calc = room.public_player(a)["calc"]
     assert calc["debt"] > 0 and calc["netWorth"] == room.net_worth(a)
+
+
+def test_malformed_action_values_are_rejected_cleanly():
+    room = make_room(2)
+    p = room.current
+    for msg in ({"type": "repay", "loan": [1]}, {"type": "borrow", "amount": float("inf")},
+                {"type": "buyStock", "qty": float("inf")}):
+        with pytest.raises(GameError):
+            room.act(p["id"], msg)
+    lobby = Room("LOBY")
+    q = lobby.add_player("a")
+    with pytest.raises(GameError):
+        lobby.act(q["id"], {"type": "setDream", "dream": [1, 2]})

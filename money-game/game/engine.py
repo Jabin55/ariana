@@ -389,7 +389,7 @@ class Room:
         self._need_lobby()
         if self.setup_token:
             raise GameError("내 꿈은 접속할 때 정해요.")
-        if a.get("dream") not in {d["id"] for d in D.DREAMS}:
+        if not isinstance(a.get("dream"), str) or a["dream"] not in D.DREAMS_BY_ID:
             raise GameError("꿈을 다시 고르세요.")
         p["dream"] = a["dream"]
 
@@ -634,7 +634,7 @@ class Room:
         if c["type"] == "stock":
             try:
                 qty = int(a.get("qty", 0))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 qty = 0
             if qty <= 0 or qty > 100000:
                 raise GameError("살 주식 수를 바르게 입력하세요.")
@@ -714,7 +714,7 @@ class Room:
         have = p.get("stocks", {}).get(sym, 0)
         try:
             qty = int(a.get("qty", 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             qty = 0
         if qty <= 0 or qty > have:
             raise GameError(f"팔 수 있는 주식은 {have:,}주예요.")
@@ -800,7 +800,7 @@ class Room:
             raise GameError("쳇바퀴에서만 은행 대출을 받을 수 있어요.")
         try:
             amount = int(a.get("amount", 0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             amount = 0
         if amount <= 0 or amount % D.BANK_UNIT or amount > 1_000_000:
             raise GameError(f"대출은 {won(D.BANK_UNIT)} 단위로 받을 수 있어요.")
@@ -825,10 +825,12 @@ class Room:
 
     def _repay(self, p, a):
         key = a.get("loan")
+        if not isinstance(key, str):
+            raise GameError("갚을 빚을 고르세요.")
         if key == "bank":
             try:
                 amount = int(a.get("amount", 0))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 amount = 0
             if amount <= 0 or amount % D.BANK_UNIT or amount > p["bankLoan"]:
                 raise GameError(f"은행 대출은 {won(D.BANK_UNIT)} 단위로, 빌린 금액까지만 갚을 수 있어요.")
