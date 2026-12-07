@@ -580,6 +580,9 @@ dialog li { margin-bottom: 6px; }
 .rank li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); }
 .rank li.win { background: #fef3c7; border-color: #fcd34d; }
 .rank .n { font-weight: 800; width: 24px; text-align: center; }
+.rank b, .rank .muted { white-space: nowrap; }
+.rank li > .num { text-align: end; }
+.rank .rank-line { display: block; white-space: nowrap; }
 .conn { font-size: 12px; }
 .conn.bad { color: var(--bad); font-weight: 700; }
 

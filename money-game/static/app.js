@@ -184,6 +184,42 @@ setInterval(() => {
   });
 }, 250);
 
+// ── 효과음: 버튼을 누르면 짧은 소리 (파일 없이 브라우저에서 만든다) ──
+const SOUND_KEY = "salary-escape-sound";
+let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
+let audioCtx = null;
+function tone(freq, start, dur, vol = 0.12, type = "sine") {
+  const t = audioCtx.currentTime + start;
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.8, t + dur);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur + 0.02);
+}
+function playSound(kind) {
+  if (!soundOn) return;
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (kind === "dice") [0, 0.06, 0.13, 0.21].forEach((s, i) => tone(300 + i * 60, s, 0.05, 0.1, "triangle"));
+    else tone(880, 0, 0.07);
+  } catch { /* 소리를 낼 수 없는 브라우저는 조용히 넘어간다 */ }
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn || btn.disabled || btn.id === "sound-toggle") return;
+  playSound(btn.closest(".board-dice-slot") ? "dice" : "click");
+}, true);
+function soundToggle() {
+  return h("button", {
+    id: "sound-toggle", type: "button", class: "btn tiny", title: soundOn ? "효과음 끄기" : "효과음 켜기",
+    "aria-pressed": String(soundOn),
+    onclick: () => { soundOn = !soundOn; localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); playSound("click"); render(); },
+  }, soundOn ? "🔊 소리" : "🔇 소리");
+}
+
 // ── 그리기 ────────────────────────────────────────────
 function render() {
   const focus = document.activeElement && document.activeElement.id;
@@ -559,6 +595,7 @@ function gameView() {
         id: "pause-game", class: "btn tiny" + (S.paused ? " primary" : ""),
         onclick: () => send(S.paused ? "resume" : "pause"),
       }, S.paused ? "정지해제" : "일시정지"),
+      soundToggle(),
       h("button", { class: "btn tiny", onclick: () => document.getElementById("rules").showModal() }, "게임 방법"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", disabled: waitingSellers.length > 0 || S.paused, onclick: () => confirm(`${pname(S.turn)} 님 차례를 넘길까요? (자리를 비웠을 때)`) && send("forceSkip") }, "차례 넘기기"),
       isHost() && S.status === "playing" && h("button", { class: "btn tiny", onclick: () => confirm("게임을 지금 끝낼까요? 현재 상태로 순위를 매겨요.") && send("endGame") }, "게임 끝내기"),
@@ -1229,8 +1266,11 @@ function endOverlay() {
         h("span", { class: "n" }, i + 1), h("span", { class: "dot", style: { background: p.color } }),
         h("b", {}, p.name), h("span", { class: "muted small" }, p.jobName),
         h("span", { class: "small num", style: { marginLeft: "auto" } },
-          p.track === "fast" ? `자유 현금흐름 ${won(p.fast.cf)}` : `불로소득 ${won(k.passive)} / 지출 ${won(k.expenses)} · 현금 ${won(p.cash)}`));
+          p.track === "fast" ? `자유 현금흐름 ${won(p.fast.cf)}`
+            : [h("span", { class: "rank-line" }, `불로소득 ${won(k.passive)} / 지출 ${won(k.expenses)}`),
+               h("span", { class: "rank-line" }, `부채 ${won(k.debt)} · 순자산 ${won(k.netWorth)}`)]));
     })),
+    h("p", { class: "muted small" }, "순위: 우승자 → 패스트트랙에 간 사람 → 쳇바퀴에 남은 사람. 쳇바퀴에서는 불로소득 ÷ 총지출(탈출에 가까운 정도)이 높은 순서이고, 같으면 순자산(현금 + 자산 + 주식 − 부채)이 많은 순서예요."),
     h("p", { class: "muted small" }, "돌아보기: 누가 어떤 자산을 샀나요? 월급이 많은 직업이 꼭 유리했나요? 지출과 빚은 탈출에 어떤 영향을 줬나요?"),
     h("div", { class: "row" },
       isHost() ? h("button", { class: "btn primary", onclick: () => send("backToLobby") }, "대기실로 (다시 하기)")

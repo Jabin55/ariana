@@ -1010,3 +1010,19 @@ def test_manual_calc_buying_gold_asks_cash_left():
     assert check["key"] == "cash" and "금 10돈" in check["question"]
     room.act(p["id"], {"type": "answerCalc", "answer": 700})
     assert p["id"] not in room.calc_checks and p["cash"] == 700
+
+
+def test_ranking_tie_on_progress_breaks_by_net_worth_not_cash():
+    room = make_room(2)
+    a, b = room.players
+    # 수입·지출(=탈출 진행률)은 똑같고, a는 현금이 더 많지만 빚 원금이 훨씬 크다
+    for key in ("salary", "tax", "living", "children", "childCost"):
+        a[key] = b[key]
+    a["assets"], b["assets"] = [], []
+    a["loans"] = {k: dict(v, debt=v["debt"] + 9000) for k, v in b["loans"].items()}
+    a["cash"], b["cash"] = 5000, 1000
+    assert room.net_worth(a) < room.net_worth(b)
+    room._finish(None, "host")
+    assert room.ranking() == [b["id"], a["id"]]
+    calc = room.public_player(a)["calc"]
+    assert calc["debt"] > 0 and calc["netWorth"] == room.net_worth(a)

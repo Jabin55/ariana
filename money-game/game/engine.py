@@ -127,6 +127,7 @@ class Room:
         self._reset_game_state()
 
     def _reset_game_state(self):
+        self.stock_prices: dict[str, int] = {}   # 종목별 마지막으로 나온 주가 (순자산 계산용)
         self.turn = 0
         self.phase = None
         self.card = None
@@ -599,6 +600,7 @@ class Room:
         self.phase = "deal"
         label = "작은 기회" if size == "small" else "큰 기회"
         if card["type"] == "stock":
+            self.stock_prices[card["symbol"]] = card["price"]
             self.stock_trade_id = self.version + 1
             self.stock_sale_pending = {
                 q["id"] for q in self.players
@@ -614,12 +616,15 @@ class Room:
             for q in self.players:
                 if q["track"] == "rat" and q.get("stocks", {}).get(card["symbol"]):
                     q["stocks"][card["symbol"]] *= 2
+            if card["symbol"] in self.stock_prices:   # 주식 수가 2배가 되면 한 주 값은 절반
+                self.stock_prices[card["symbol"]] //= 2
             self._log(card["text"], "card")
             self.phase = "end"
         elif card["type"] == "delist":
             for q in self.players:
                 if q["track"] == "rat":
                     q.get("stocks", {}).pop(card["symbol"], None)
+            self.stock_prices.pop(card["symbol"], None)
             self._log(card["text"], "bad")
             self.phase = "end"
 
@@ -1063,14 +1068,20 @@ class Room:
         self._reset_game_state()
         self._log("대기실로 돌아왔어요. 방장이 다시 시작할 수 있어요.", "big")
 
+    def net_worth(self, p):
+        """순자산 = 현금 + 자산(산 값) + 주식(마지막으로 나온 주가) − 모든 부채."""
+        stocks = sum(qty * self.stock_prices.get(sym, 0) for sym, qty in p.get("stocks", {}).items())
+        return p["cash"] + sum(a["cost"] for a in p["assets"]) + stocks - total_debt(p)
+
     def ranking(self):
+        # 우승자 > 패스트트랙 > 쳇바퀴. 쳇바퀴끼리는 탈출 진행률(불로소득 ÷ 총지출), 같으면 순자산.
         def key(p):
             if p["id"] == self.winner_id:
                 return (3, 0, 0)
             if p.get("track") == "fast":
                 return (2, p["fast"]["cf"] - p["fast"]["start"], -p["escaped"])
             exp = total_expenses(p) or 1
-            return (1, passive_income(p) / exp, p["cash"])
+            return (1, passive_income(p) / exp, self.net_worth(p))
         return [p["id"] for p in sorted(self.players, key=key, reverse=True)]
 
     # ── 화면에 보낼 상태 ──────────────────────────────
@@ -1090,6 +1101,8 @@ class Room:
                 "expenses": total_expenses(p),
                 "cashflow": monthly_cashflow(p),
                 "bankInterest": bank_interest(p),
+                "debt": total_debt(p),
+                "netWorth": self.net_worth(p),
             }
         return out
 
