@@ -145,7 +145,7 @@ function connect() {
       if (S?.code !== m.state.code || S?.stockTrade?.id !== m.state.stockTrade?.id) delete inputs.sellQty;
       stockSaleEndsAt = performance.now() + (m.state.stockTrade?.remainingMs || 0);
       noteLedger(m.state, m.you);
-      S = m.state; ME = m.you; render();
+      S = m.state; ME = m.you; syncMoves(); render();
       if (revealJob) document.getElementById("confirm-job")?.focus();
     }
     else if (m.type === "error") toast(m.message, true);
@@ -612,6 +612,41 @@ function boardSpace(sp, fast) {
   }
 }
 
+// ── 말 이동: 순간 이동하지 않고 한 칸씩 빠르게 지나가도록 보여 준다 ──
+const shownPos = {};               // 플레이어 id → {code, track, pos}: 화면에 그리는 말 위치
+let moveTimer = null;
+const MOVE_STEP_MS = 140;
+const trackLength = (track) => (track === "fast" ? META.fastBoard : META.ratBoard).length;
+function shownSpot(p) { return shownPos[p.id]?.pos ?? p.pos; }
+function syncMoves() {
+  if (!S?.players || !META) return;
+  let moving = false;
+  for (const p of S.players) {
+    const track = p.track || "rat";
+    const prev = shownPos[p.id];
+    if (!Number.isInteger(p.pos)) { delete shownPos[p.id]; continue; }   // 직업 뽑기 중에는 위치가 없다
+    const len = trackLength(track);
+    // 처음 보거나, 트랙이 바뀌었거나, 너무 멀리(한 바퀴 이상) 건너뛴 경우는 그냥 그 자리에 둔다
+    if (!prev || !Number.isInteger(prev.pos) || prev.code !== S.code || prev.track !== track || (p.pos - prev.pos + len) % len > 24) {
+      shownPos[p.id] = { code: S.code, track, pos: p.pos };
+    } else if (prev.pos !== p.pos) moving = true;
+  }
+  if (moving && !moveTimer) moveTimer = setTimeout(stepMoves, MOVE_STEP_MS);
+}
+function stepMoves() {
+  moveTimer = null;
+  if (!S?.players) return;
+  let more = false;
+  for (const p of S.players) {
+    const s = shownPos[p.id];
+    if (!s || s.track !== (p.track || "rat") || s.pos === p.pos) continue;
+    s.pos = (s.pos + 1) % trackLength(s.track);
+    if (s.pos !== p.pos) more = true;
+  }
+  render();
+  if (more) moveTimer = setTimeout(stepMoves, MOVE_STEP_MS);
+}
+
 function boardTokens(players) {
   if (!players.length) return null;
   const priority = (p) => p.id === ME ? 0 : p.id === S.turn ? 1 : 2;
@@ -704,7 +739,7 @@ function boardView(m, myTurn) {
           const angle = 2 * Math.PI * i / spaces.length;
           const [compactRow, compactCol] = compactCells[i];
           const [row, col] = fast ? fastCells[i] : [null, null];
-          const tokens = players.filter((p) => p.pos === i);
+          const tokens = players.filter((p) => shownSpot(p) === i);
           const owner = fast && S.fastOwned[String(i)];
           const myDream = fast && type === "dream" && spaces[i].dream === m.dream;
           const myPosition = i === m.pos;
