@@ -1039,3 +1039,38 @@ def test_malformed_action_values_are_rejected_cleanly():
     q = lobby.add_player("a")
     with pytest.raises(GameError):
         lobby.act(q["id"], {"type": "setDream", "dream": [1, 2]})
+
+
+def test_teacher_password_required_to_open_room(monkeypatch):
+    import server
+
+    monkeypatch.setattr(server, "TEACHER_PASSWORD", "교사1234")
+    server._hits.clear()
+    with TestClient(server.app) as client:
+        assert client.get("/api/meta").json()["needPassword"] is True
+        body = {"roomName": "수업", "mode": "full"}
+        assert client.post("/api/rooms/setup", json=body).status_code == 403
+        assert client.post("/api/rooms/setup", json={**body, "password": "틀림"}).status_code == 403
+        assert client.post("/api/rooms", json={"name": "학생"}).status_code == 403
+        ok = client.post("/api/rooms/setup", json={**body, "password": "교사1234"})
+        assert ok.status_code == 200
+        # 학생은 비밀번호 없이 방에 참가할 수 있다
+        code = ok.json()["code"]
+        host = client.post(f"/api/rooms/{code}/join", json={"name": "선생님", "dream": D.DREAMS[0]["id"],
+                                                          "hostSetupToken": ok.json()["hostSetupToken"]})
+        assert host.status_code == 200
+        assert client.post(f"/api/rooms/{code}/join", json={"name": "민지", "dream": D.DREAMS[1]["id"]}).status_code == 200
+        # 계속 틀리면 잠시 막힌다
+        for _ in range(10):
+            client.post("/api/rooms/setup", json={**body, "password": "x"})
+        assert client.post("/api/rooms/setup", json={**body, "password": "교사1234"}).status_code == 429
+    server._hits.clear()
+
+
+def test_no_teacher_password_configured_keeps_room_creation_open(monkeypatch):
+    import server
+
+    monkeypatch.setattr(server, "TEACHER_PASSWORD", "")
+    with TestClient(server.app) as client:
+        assert client.get("/api/meta").json()["needPassword"] is False
+        assert client.post("/api/rooms/setup", json={"roomName": "수업", "mode": "full"}).status_code == 200

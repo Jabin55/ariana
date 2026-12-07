@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import secrets
 import time
 from pathlib import Path
@@ -39,6 +40,11 @@ WS_MAX_PER_PLAYER = 6            # 한 참가자가 동시에 여는 연결 수
 # 한 학교(같은 IP)에서 한 반이 함께 접속해도 걸리지 않을 만큼 넉넉하게
 CREATE_RATE = (60, 60.0)         # 한 IP에서 1분에 방 만들기 60개까지
 JOIN_RATE = (300, 60.0)          # 한 IP에서 1분에 방 참가 300개까지
+PASSWORD_FAIL_RATE = (10, 600.0)  # 교사 비밀번호는 한 IP에서 10분에 10번까지 틀릴 수 있다
+
+# 방 개설 비밀번호: 코드에 적지 않고 서버 환경 변수(Render의 Environment)로 정한다.
+# 비워 두면 비밀번호 없이 누구나 방을 만들 수 있다.
+TEACHER_PASSWORD = os.environ.get("TEACHER_PASSWORD", "").strip()
 logger = logging.getLogger(__name__)
 
 rooms: dict[str, Room] = {}
@@ -115,6 +121,7 @@ def meta():
         "jobNames": [job["name"] for job in D.JOBS],
         "bankUnit": D.BANK_UNIT, "bankRate": D.BANK_RATE, "fastGoal": D.FAST_GOAL,
         "fastMultiplier": D.FAST_MULTIPLIER,
+        "needPassword": bool(TEACHER_PASSWORD),
     }
 
 
@@ -146,6 +153,23 @@ def _limit(request: Request, kind: str = "create") -> None:
         raise HTTPException(429, "요청이 너무 많아요. 잠시 뒤 다시 해 보세요.")
 
 
+def _check_teacher(request: Request, password: str | None) -> None:
+    """방 개설 비밀번호 확인 (환경 변수에 비밀번호가 있을 때만)."""
+    if not TEACHER_PASSWORD:
+        return
+    key = "pwfail:" + _client_ip(request)
+    count, window = PASSWORD_FAIL_RATE
+    q = _hits.get(key, deque())
+    now = time.monotonic()
+    while q and now - q[0] > window:
+        q.popleft()
+    if len(q) >= count:
+        raise HTTPException(429, "비밀번호를 너무 많이 틀렸어요. 10분 뒤 다시 해 보세요.")
+    if not secrets.compare_digest((password or "").strip().encode(), TEACHER_PASSWORD.encode()):
+        _rate_ok(key, (count + 1, window))   # 틀린 기록 남기기
+        raise HTTPException(403, "교사 비밀번호가 맞지 않아요." if password else "교사 비밀번호를 입력하세요.")
+
+
 def _strict_json(text: str):
     def bad(c):
         raise ValueError(c)
@@ -156,6 +180,7 @@ class NameIn(BaseModel):
     name: str = Field(max_length=100)
     dream: str | None = Field(default=None, max_length=64)
     hostSetupToken: str | None = Field(default=None, max_length=64)
+    password: str | None = Field(default=None, max_length=200)
     spectate: bool = False   # 방을 만든 사람이 플레이하지 않고 관전 화면으로 들어올 때
 
 
@@ -163,6 +188,7 @@ class RoomSetupIn(BaseModel):
     roomName: str = Field(max_length=40)
     mode: Literal["full", "escape"]
     calc: Literal["auto", "manual"] = "auto"
+    password: str | None = Field(default=None, max_length=200)
 
 
 def _new_code() -> str:
@@ -197,6 +223,7 @@ def _session_info(room: Room, player: dict) -> dict:
 @app.post("/api/rooms/setup")
 async def setup_room(request: Request, body: RoomSetupIn):
     _limit(request)
+    _check_teacher(request, body.password)
     name = body.roomName.strip()
     if not name:
         raise HTTPException(400, "방 이름을 입력하세요.")
@@ -209,6 +236,7 @@ async def setup_room(request: Request, body: RoomSetupIn):
 @app.post("/api/rooms")
 async def create_room(request: Request, body: NameIn):
     _limit(request)
+    _check_teacher(request, body.password)
     room = _new_room()
     try:
         p = room.add_player(body.name, dream=body.dream)

@@ -292,7 +292,10 @@ function homeView() {
   const create = (event) => submitRoomForm(event, async () => {
     const roomName = (inputs.roomName || "").trim();
     if (!roomName) throw new Error("방 이름을 입력하세요.");
-    openRoomEntry(await api("/api/rooms/setup", { roomName, mode: inputs.roomMode || "full", calc: inputs.roomCalc || "auto" }));
+    const password = META.needPassword ? (inputs.teacherPassword || "") : undefined;
+    if (META.needPassword && !password.trim()) throw new Error("교사 비밀번호를 입력하세요.");
+    openRoomEntry(await api("/api/rooms/setup", { roomName, mode: inputs.roomMode || "full", calc: inputs.roomCalc || "auto", password }));
+    delete inputs.teacherPassword;
   });
   const findRoom = (event) => submitRoomForm(event, async () => {
     const code = (inputs.joinCode || "").trim().toUpperCase();
@@ -320,6 +323,11 @@ function homeView() {
             h("input", { type: "radio", name: "room-calc", value, checked: (inputs.roomCalc || "auto") === value,
               onchange: () => { inputs.roomCalc = value; } }),
             h("span", {}, h("b", {}, calcTitle(value)))))),
+        // 방 개설은 교사만: 서버에 비밀번호가 정해져 있으면 입력해야 한다
+        META.needPassword && [
+          h("label", { for: "teacherPassword" }, "교사 비밀번호"),
+          input("teacherPassword", { type: "password", autocomplete: "current-password", maxlength: 200, required: true,
+            placeholder: "방을 만들려면 교사 비밀번호를 입력하세요" })],
         h("button", { class: "btn primary big", type: "submit" }, "방 개설"),
       ),
       h("form", { class: "panel", onsubmit: findRoom },
