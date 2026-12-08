@@ -1074,3 +1074,27 @@ def test_no_teacher_password_configured_keeps_room_creation_open(monkeypatch):
     with TestClient(server.app) as client:
         assert client.get("/api/meta").json()["needPassword"] is False
         assert client.post("/api/rooms/setup", json={"roomName": "수업", "mode": "full"}).status_code == 200
+
+
+def test_leaving_during_job_draw_does_not_block_others():
+    room = Room("LEAV")
+    a, b, c = (room.add_player(n) for n in ("a", "b", "c"))
+    room.act(a["id"], {"type": "start"})
+    for p in (a, b):
+        draw_job(room, p["id"])
+    assert room.status == "drawing"
+    room.act(c["id"], {"type": "leave"})          # c가 직업을 고르다 나감
+    assert room.status == "playing" and len(room.players) == 2
+
+
+def test_host_leaving_lobby_hands_over_host_and_everyone_leaving_drawing_returns_to_lobby():
+    room = Room("LEAV")
+    a, b = room.add_player("a"), room.add_player("b")
+    a["connected"] = b["connected"] = True
+    room.act(a["id"], {"type": "leave"})
+    assert room.host_id == b["id"] and [p["id"] for p in room.players] == [b["id"]]
+    room.add_player("c")
+    room.act(b["id"], {"type": "start"})
+    for p in list(room.players):
+        room.act(p["id"], {"type": "leave"})
+    assert room.status == "lobby" and not room.players

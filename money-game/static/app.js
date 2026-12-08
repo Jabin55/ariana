@@ -371,13 +371,15 @@ function roomEntryView() {
   });
   return h("div", { class: "lobby" },
     h("form", { class: "room-entry", onsubmit: join },
-      dreamPicker(inputs.entryDream, (id) => { inputs.entryDream = id; render(); }),
+      dreamPicker(inputs.entryDream, (id) => { inputs.entryDream = id; render(); },
+        // 꿈 고르다 막혔을 때 언제든 처음 화면으로 돌아갈 수 있게 위쪽에 둔다
+        h("button", { id: "entry-leave", class: "btn tiny warn", type: "button",
+          onclick: () => { saveRoomEntry(null); inputs.entryName = ""; inputs.entryDream = null; render(); } }, "나가기")),
       h("div", { class: "panel entry-controls" },
         h("div", { class: "entry-field" },
           h("label", { for: "entryName" }, "참가자 이름"),
           input("entryName", { placeholder: "게임에서 사용할 이름", maxlength: 12, required: true })),
         h("div", { class: "entry-actions" },
-          h("button", { class: "btn", type: "button", onclick: () => { saveRoomEntry(null); render(); } }, "처음으로"),
           h("button", { class: "btn primary", type: "submit" }, "접속"),
           room.hostSetupToken && h("button", {
             id: "spectate", class: "btn", type: "button", title: "플레이하지 않고 교실 화면에 게임을 보여 줘요",
@@ -409,6 +411,8 @@ function leaveButton(className = "btn tiny") {
   return h("button", {
     class: className, onclick: () => {
       if (!confirm("이 방에서 나갈까요? 같은 브라우저로 다시 들어오려면 방 코드로 새로 참가해야 해요.")) return;
+      // 대기실·직업 뽑기 중에는 서버에서도 빠져서 다른 사람이 나를 기다리지 않게 한다
+      if (S && ["lobby", "drawing"].includes(S.status) && ws?.readyState === 1) ws.send(JSON.stringify({ type: "leave" }));
       saveSession(null); S = null; if (ws) { ws.onclose = null; ws.close(); } render();
     },
   }, "나가기");
@@ -420,7 +424,7 @@ function hostClaim() {
   return h("button", { class: "btn tiny warn", onclick: () => send("claimHost") }, "방장 넘겨받기");
 }
 
-function dreamPicker(selectedId, selectDream) {
+function dreamPicker(selectedId, selectDream, headerAction = null) {
   const selected = dreamOf(selectedId);
   const previewName = h("strong", {});
   const previewText = h("p", {});
@@ -434,6 +438,7 @@ function dreamPicker(selectedId, selectDream) {
   show();
 
   return h("div", { class: "panel dream-panel" },
+    headerAction && h("div", { class: "panel-corner" }, headerAction),
     h("div", { class: "dream-heading" },
       h("h3", {}, "내 꿈 고르기"),
       h("p", { class: "muted small" }, "패스트트랙에서 내 꿈 칸에 도착해 꿈을 사면 승리해요.")),
@@ -505,6 +510,7 @@ function jobDrawView() {
   const ready = S.players.filter((p) => p.jobReady).length;
   return h("main", { class: "lobby job-draw" },
     h("div", { class: "panel job-panel" },
+      h("div", { class: "panel-corner" }, leaveButton("btn tiny warn")),
       h("h2", { class: "room-title" }, S.roomName),
       h("h3", {}, "직업 카드 뽑기"),
       player.jobName
@@ -559,6 +565,7 @@ function spectatorJobDrawView() {
   const ready = S.players.filter((p) => p.jobReady).length;
   return h("main", { class: "lobby job-draw" },
     h("div", { class: "panel job-panel" },
+      h("div", { class: "panel-corner" }, leaveButton("btn tiny warn")),
       h("h2", { class: "room-title" }, S.roomName),
       h("h3", {}, "직업 카드 뽑기"),
       h("p", { class: "muted" }, "관전 모드: 참가자들이 각자 화면에서 직업 카드를 고르고 있어요."),

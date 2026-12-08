@@ -100,9 +100,9 @@ def ledger_figures(p) -> dict:
 
 
 # 관전 화면(플레이하지 않는 방장)이 할 수 있는 행동
-SPECTATOR_ACTIONS = {"start", "kick", "addNpc", "forceSkip", "endGame", "backToLobby", "setSettings", "pause", "resume"}
+SPECTATOR_ACTIONS = {"leave", "start", "kick", "addNpc", "forceSkip", "endGame", "backToLobby", "setSettings", "pause", "resume"}
 # 일시정지 중에도 할 수 있는 행동 (그 밖의 버튼은 정지가 풀릴 때까지 작동하지 않는다)
-PAUSE_OK_ACTIONS = {"pause", "resume", "endGame", "backToLobby", "kick", "claimHost"}
+PAUSE_OK_ACTIONS = {"leave", "pause", "resume", "endGame", "backToLobby", "kick", "claimHost"}
 
 
 class Room:
@@ -268,7 +268,10 @@ class Room:
         if self.status != "drawing" or pid not in self.job_picks or pid in self.job_ready:
             raise GameError("뽑은 직업 카드를 먼저 확인해 주세요.")
         self.job_ready.add(pid)
-        if len(self.job_ready) < len(self.players):
+        self._begin_if_all_ready()
+
+    def _begin_if_all_ready(self):
+        if self.status != "drawing" or not self.players or len(self.job_ready) < len(self.players):
             return
         for p in self.players:
             job = self._drawn_job(p["id"])
@@ -335,6 +338,7 @@ class Room:
             "fastBuy": self._a_fast_buy, "forceSkip": self._a_force_skip,
             "endGame": self._a_end_game, "backToLobby": self._a_back_to_lobby,
             "claimHost": self._a_claim_host, "pause": self._a_pause, "resume": self._a_resume,
+            "leave": self._a_leave,
         }.get(t)
         if handler is None:
             raise GameError("알 수 없는 행동이에요.")
@@ -423,6 +427,32 @@ class Room:
             raise GameError("방장이 접속해 있어서 방장을 넘겨받을 수 없어요.")
         self.host_id = p["id"]
         self._log(f"{p['name']} 님이 방장이 되었어요.", "big")
+
+    def _a_leave(self, p, a, is_host):
+        """대기실·꿈·직업 고르기 중에 스스로 방에서 나간다 (다른 사람이 나를 기다리지 않게)."""
+        if self.status not in ("lobby", "drawing"):
+            return   # 게임 중에는 자리만 비운다 (방장이 차례를 넘길 수 있다)
+        pid = p["id"]
+        if p in self.players:
+            self.players.remove(p)
+        elif p in self.spectators:
+            self.spectators.remove(p)
+        self.job_picks.pop(pid, None)
+        self.job_ready.discard(pid)
+        if self.setup_player_id == pid:
+            self.setup_player_id = None   # 방을 만든 교사는 같은 방 개설 정보로 다시 들어올 수 있다
+        self._log(f"{p['name']} 님이 방에서 나갔어요.")
+        if pid == self.host_id:
+            nxt = next((q for q in self.spectators + self.players if q["connected"] and not q.get("isNpc")), None)
+            self.host_id = nxt["id"] if nxt else None
+            if nxt:
+                self._log(f"{nxt['name']} 님이 방장이 되었어요.", "big")
+        if self.status == "drawing":
+            if not any(not q.get("isNpc") for q in self.players):
+                self.status = "lobby"          # 사람이 아무도 없으면 대기실로
+                self._reset_game_state()
+            else:
+                self._begin_if_all_ready()
 
     def _a_kick(self, p, a, is_host):
         self._need_lobby()

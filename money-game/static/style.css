@@ -127,7 +127,9 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .badge { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-weight: 600; }
 .badge.off { background: #f3f4f6; color: var(--muted); }
 .badge.fast { background: #fef3c7; color: #92400e; }
-.dream-panel { text-align: center; }
+.dream-panel { text-align: center; position: relative; }
+.panel-corner { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.panel-corner + .dream-heading { padding-inline: 64px; }
 .dream-heading { display: grid; justify-items: center; gap: 4px; margin-bottom: 12px; }
 .dream-heading h3, .dream-heading p { margin: 0; }
 .dream-heading p { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
@@ -166,7 +168,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .mode-detail { display: block; }
 
 /* ── 직업 뽑기 ── */
-.job-panel { min-width: 0; padding: 24px; text-align: center; }
+.job-panel { min-width: 0; padding: 24px; text-align: center; position: relative; }
 .job-roster { min-width: 0; }
 .job-roster .plist li { flex-wrap: wrap; gap: 4px 8px; overflow-wrap: anywhere; }
 @media (min-width: 860px) {
