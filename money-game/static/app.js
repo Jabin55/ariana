@@ -477,7 +477,7 @@ function lobbyView() {
       h("div", { class: "lobby-actions" },
         h("button", { class: "btn", onclick: () => navigator.clipboard.writeText(link).then(() => toast("초대 주소를 복사했어요.")) }, "초대 주소 복사"),
         host && h("button", { class: "btn primary", onclick: () => send("start") }, "게임 시작"),
-        leaveButton("btn")),
+        leaveButton("btn warn")),
       h("p", { class: "muted small lobby-note" }, "게임 시작 전까지 친구가 들어올 수 있어요.",
         spectating() && h("b", {}, " 지금 이 화면은 관전 모드예요. 게임에 참가하지 않고 진행 화면을 보여 줘요.")),
     ),
