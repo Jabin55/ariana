@@ -1265,7 +1265,17 @@ function playerCardsView() {
                  : stat("월급날 받는 돈", signed(k.cashflow), cls(k.cashflow)),
                stat("불로소득 / 총지출", `${calcHidden(p, "passive") ? "?" : won(k.passive)} / ${calcHidden(p, "expenses") ? "?" : won(k.expenses)}`)]),
         h("div", { class: "progress" + (fast ? " gold" : "") },
-          h("div", { style: { width: Math.max(0, Math.min(100, progress * 100)) + "%" } })));
+          h("div", { style: { width: Math.max(0, Math.min(100, progress * 100)) + "%" } })),
+        // 방장(교사): 아무것도 하지 않는 참가자의 차례를 넘기거나 게임에서 내보낸다
+        isHost() && S.status === "playing" && p.id !== S.hostId && h("div", { class: "row player-card-admin" },
+          current && h("button", {
+            class: "btn tiny", disabled: S.paused,
+            onclick: () => confirm(`${p.name} 님 차례를 넘길까요?`) && send("forceSkip"),
+          }, "차례 넘기기"),
+          h("button", {
+            class: "btn tiny warn",
+            onclick: () => confirm(`${p.name} 님을 게임에서 내보낼까요? 내보내면 다시 들어올 수 없어요.`) && send("kick", { player: p.id }),
+          }, "내보내기")));
     })));
 }
 

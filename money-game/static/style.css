@@ -554,6 +554,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .player-card.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .player-card-name, .player-card-meta { gap: 4px 6px; }
 .player-card-meta { font-size: .8125rem; }
+.player-card-admin { gap: 6px; margin-top: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .player-card-stats { display: grid; gap: 3px; margin: 0; font-size: .8125rem; }
 .player-card-stats div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; }
 .player-card-stats dt { color: var(--muted); }

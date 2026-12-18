@@ -455,13 +455,46 @@ class Room:
                 self._begin_if_all_ready()
 
     def _a_kick(self, p, a, is_host):
-        self._need_lobby()
         self._need_host(is_host)
         target = self.get(a.get("player"))
         if target["id"] == self.host_id:
             raise GameError("방장은 내보낼 수 없어요.")
+        if self.status == "ended":
+            raise GameError("게임이 끝난 뒤에는 내보낼 수 없어요.")
+        if self.status == "playing":
+            # 게임 중에 아무것도 하지 않는 참가자: 방장이 내보내면 그 사람 없이 계속한다
+            self._log(f"방장이 {target['name']} 님을 게임에서 내보냈어요.", "big")
+            self._remove_from_game(target)
+            return
+        if self.status == "drawing":
+            self._a_leave(target, {}, False)   # 직업 뽑기 중: 스스로 나간 것과 같이 처리
+            return
         self.players.remove(target)
         self._log(f"{target['name']} 님이 방에서 나갔어요.")
+
+    def _remove_from_game(self, target):
+        pid = target["id"]
+        idx = self.players.index(target)
+        was_current = self.current is target
+        if was_current:
+            self.payday = None
+            self.card = None
+            self.dice = []
+            self._clear_stock_trade()
+        self.stock_sale_pending.discard(pid)
+        self.calc_checks.pop(pid, None)
+        self.calc_feedback.pop(pid, None)
+        for pos in [k for k, owner in self.fast_owned.items() if owner == pid]:
+            del self.fast_owned[pos]
+        self.players.remove(target)
+        if not self.players:
+            self._finish(None, "host")
+            return
+        if idx < self.turn:
+            self.turn -= 1
+        elif was_current:
+            self.turn = (idx - 1) % len(self.players)
+            self._advance_turn()
 
     # 차례 확인
     def _need_turn(self, p, *phases):
@@ -1040,6 +1073,9 @@ class Room:
         self.calc_feedback.pop(self.current["id"], None)
         self._clear_stock_trade()
         self.dice = []
+        self._advance_turn()
+
+    def _advance_turn(self):
         n = len(self.players)
         for _ in range(n * (D.JOBLOSS_SKIP + 2)):
             self.turn = (self.turn + 1) % n

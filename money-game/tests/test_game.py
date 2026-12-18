@@ -1098,3 +1098,36 @@ def test_host_leaving_lobby_hands_over_host_and_everyone_leaving_drawing_returns
     for p in list(room.players):
         room.act(p["id"], {"type": "leave"})
     assert room.status == "lobby" and not room.players
+
+
+def test_host_can_kick_idle_current_player_during_game():
+    room = make_room(3)
+    host = room.get(room.host_id)
+    # 방장이 아닌 사람의 차례로 맞춘다
+    while room.current is host:
+        room.act(host["id"], {"type": "forceSkip"})
+    idle = room.current
+    order = [p["id"] for p in room.players]
+    nxt = order[(order.index(idle["id"]) + 1) % 3]
+    room.act(host["id"], {"type": "kick", "player": idle["id"]})
+    assert idle["id"] not in [p["id"] for p in room.players]
+    assert room.current["id"] == nxt and room.phase == "roll"
+    with pytest.raises(GameError):
+        room.act(host["id"], {"type": "kick", "player": host["id"]})
+
+
+def test_kicking_player_before_current_keeps_the_turn():
+    room = make_room(3)
+    host = room.get(room.host_id)
+    room.turn = 2
+    cur = room.current
+    victim = next(p for p in room.players[:2] if p is not host)
+    room.act(host["id"], {"type": "kick", "player": victim["id"]})
+    assert room.current is cur
+
+
+def test_only_host_can_kick_during_game():
+    room = make_room(3)
+    other = next(p for p in room.players if p["id"] != room.host_id)
+    with pytest.raises(GameError):
+        room.act(other["id"], {"type": "kick", "player": room.players[0]["id"]})
