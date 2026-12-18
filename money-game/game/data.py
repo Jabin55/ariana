@@ -39,9 +39,10 @@ CHARITY_TURNS = 3
 JOBLOSS_SKIP = 2
 
 # ── 꿈 ─────────────────────────────────────────────────
-def _from_dollars(amount: int) -> int:
+def _from_dollars(amount: int) -> int | float:
     """참고 보드의 달러 금액을 게임용 환율로 만원 단위로 환산한다."""
-    return amount * 1400 // 10000
+    whole, remainder = divmod(amount * 1400, 10000)
+    return whole if not remainder else amount * 1400 / 10000
 
 
 DREAMS = [
@@ -100,13 +101,32 @@ STOCKS = {
     "PR": "푸른제약",
     "SB": "새벽식품",
     "GB": "금빛은행",
+    "TSLA": "테슬라",
 }
 
 # ── 작은 기회 ───────────────────────────────────────────
-# type: stock | asset | split | delist
+# type: stock | asset | split | capitalReduction | delist
 # asset kind: 시장 카드에서 매수 제안과 짝을 맞추는 키
 def _stock(sym, price, n):
-    return [{"type": "stock", "symbol": sym, "price": price} for _ in range(n)]
+    company_news = {
+        "HB": ("전자제품 주문이 지연되어 실적 전망이 낮아졌어요.", "신제품 출하량이 늘면서 매수 문의가 늘었어요."),
+        "PR": ("신약 심사 일정이 늦어지면서 주가가 내려갔어요.", "새 유통 계약이 공개되면서 거래가 활발해졌어요."),
+        "SB": ("원재료 가격이 오르면서 이익률이 낮아졌어요.", "신규 납품처를 확보하면서 실적 기대가 높아졌어요."),
+        "GB": ("대출 연체가 늘면서 투자자들이 보수적으로 움직여요.", "수수료 수입이 늘면서 실적 전망이 좋아졌어요."),
+    }
+    lower, higher = company_news[sym]
+    news = lower if price < 3 else higher
+    return [{"type": "stock", "symbol": sym, "price": price, "text": news} for _ in range(n)]
+
+
+def _reference_property(kind, name, price, deposit, cashflow, text):
+    return {
+        "type": "asset", "kind": kind, "name": name, "cost": _from_dollars(price),
+        "down": _from_dollars(deposit), "cf": _from_dollars(cashflow), "text": text,
+    }
+
+
+_TESLA_REFERENCE_RANGE = [_from_dollars(5), _from_dollars(30)]
 
 
 SMALL_DEALS = (
@@ -115,31 +135,47 @@ SMALL_DEALS = (
     + _stock("SB", 1, 1) + _stock("SB", 2, 2) + _stock("SB", 4, 2)
     + _stock("GB", 2, 2) + _stock("GB", 3, 2) + _stock("GB", 4, 1)
     + [
+        {"type": "stock", "symbol": "TSLA", "price": _from_dollars(5), "referenceRange": _TESLA_REFERENCE_RANGE,
+         "text": "물가와 금리가 함께 오르면서 전기차 구입을 미루는 고객이 늘었어요. 주가도 낮아졌어요."},
+        {"type": "stock", "symbol": "TSLA", "price": _from_dollars(40), "referenceRange": _TESLA_REFERENCE_RANGE,
+         "text": "전기차 종목에 자금이 몰리면서 통상적인 거래 범위보다 높은 가격에 거래돼요."},
+        {"type": "stock", "symbol": "TSLA", "price": _from_dollars(80), "referenceRange": _TESLA_REFERENCE_RANGE,
+         "sellOnly": True, "text": "전기차 판매가 크게 늘자 보유 주식을 높은 가격에 정리할 기회가 생겼어요."},
+        {"type": "capitalReduction", "symbol": "TSLA", "text": "실적 부진이 이어져 회사가 자본을 줄이기로 했어요."},
+        {"type": "split", "symbol": "TSLA", "name": "무상증자", "text": "사업이 안정되자 회사가 기존 주주에게 주식을 추가로 배정했어요."},
         {"type": "split", "symbol": "HB", "text": "한빛전자 주식 2:1 분할! 보유자 전원 주식 수가 2배가 됩니다."},
         {"type": "split", "symbol": "SB", "text": "새벽식품 주식 2:1 분할! 보유자 전원 주식 수가 2배가 됩니다."},
         {"type": "delist", "symbol": "PR", "text": "푸른제약 임상 실패로 상장 폐지! 보유자 전원 주식이 사라집니다."},
     ]
     + [{"type": "asset", "kind": "oneroom", "name": "원룸 오피스텔", "cost": 9000, "down": 900, "cf": 40,
-        "text": "역세권 원룸. 세입자가 이미 살고 있어요."} for _ in range(3)]
+        "text": "역 근처 원룸에 세입자가 거주 중이에요. 매입 직후 기존 임대차 계약에 따라 월세를 받아요."} for _ in range(3)]
     + [{"type": "asset", "kind": "villa", "name": "투룸 빌라", "cost": 12000, "down": 1200, "cf": 50,
-        "text": "오래됐지만 관리가 잘 된 빌라입니다."} for _ in range(2)]
+        "text": "오래된 건물이지만 공용부 관리 상태가 좋아요. 학교와 마트가 가까워 두 사람이 살 집을 찾는 수요가 있어요."} for _ in range(2)]
     + [
+        _reference_property("condo_2_1", "은행 매각 콘도 (방 2·욕실 1)", 40_000, 5_000, 220,
+                            "은행이 담보로 잡았던 콘도를 매물로 내놨어요. 매입 조건을 확인하고 임대로 운영할 수 있어요."),
+        _reference_property("house_3_2", "이주 예정 급매 주택 (방 3·욕실 2)", 50_000, 4_000, 130,
+                            "해외로 이주하는 집주인이 출국 전에 거래를 마치려고 가격을 낮췄어요."),
+        _reference_property("house_3_2", "장기 공실 할인 주택 (방 3·욕실 2)", 45_000, 2_000, 250,
+                            "직원 이사 과정에서 회사가 매입한 집이에요. 빈집으로 오래 남아 매입 가격이 내려갔어요."),
+        _reference_property("house_3_2", "재경매 주택 (방 3·욕실 2)", 50_000, 0, -100,
+                            "구도심 주택이 유찰 뒤 다시 나왔어요. 계약금 없이 살 수 있고, 보유하는 동안 매달 비용이 발생해요."),
         {"type": "asset", "kind": "villa", "name": "급매 투룸 빌라", "cost": 10000, "down": 800, "cf": 60,
-         "text": "집주인이 급하게 이사 가며 싸게 내놓았어요."},
+         "text": "이사를 앞둔 집주인이 잔금일을 앞당기려고 가격을 낮췄어요. 낮은 계약금으로 월 임대 수입을 얻을 수 있어요."},
         {"type": "asset", "kind": "villa", "name": "외곽 투룸 빌라", "cost": 11000, "down": 1100, "cf": -5,
-         "text": "싸 보이지만 공실이 잦아 월 현금흐름이 마이너스예요."},
+         "text": "역에서 멀어 새 세입자를 찾는 데 시간이 걸려요. 현재 임대 수입으로는 매달 나가는 비용을 다 충당하기 어려워요."},
         {"type": "asset", "kind": "land", "name": "개발 예정지 토지", "cost": 2000, "down": 2000, "cf": 0,
-         "text": "지금은 수입이 없지만 개발되면 값이 오를 수도 있어요."},
+         "text": "교통 계획이 논의되는 지역의 빈 땅이에요. 보유 중 월수입은 0원이고, 수익은 시장에서 받을 매각 제안에 달려 있어요."},
         {"type": "asset", "kind": "land", "name": "농지 한 필지", "cost": 1500, "down": 1500, "cf": 0,
-         "text": "수입은 없어요. 시장에서 팔 기회를 노려 보세요."},
+         "text": "경작지로 쓰였던 땅이에요. 현재 임대 계약이 없어 월수입은 0원이에요."},
         {"type": "asset", "kind": "vending", "name": "자판기 사업", "cost": 500, "down": 500, "cf": 30,
-         "text": "학교 앞 자판기 3대. 매달 조금씩 수입이 들어와요."},
+         "text": "학교 앞 자판기 세 대를 묶어서 인수해요. 학기 중 유동 인구가 많고, 상품 보충과 장비 점검이 필요해요."},
         {"type": "asset", "kind": "vending", "name": "인형뽑기 기계", "cost": 400, "down": 400, "cf": 20,
-         "text": "상가 입구에 기계 2대를 둡니다."},
+         "text": "상가 입구의 인형뽑기 두 대가 매물로 나왔어요. 손님이 몰리는 주말에 매출이 집중돼요."},
         {"type": "asset", "kind": "gold", "name": "금 10돈", "cost": 300, "down": 300, "cf": 0,
-         "text": "현금흐름은 없지만 금값이 오르면 팔 수 있어요."},
+         "text": "귀금속점에서 실물 금을 판매해요. 매월 수입은 0원이고, 차익은 구입가와 매각가의 차이로 결정돼요."},
         {"type": "asset", "kind": "gold", "name": "금 10돈", "cost": 250, "down": 250, "cf": 0,
-         "text": "금값이 내렸을 때 사 두는 것도 방법이에요."},
+         "text": "귀금속상이 재고를 줄이면서 금을 할인 판매해요. 매달 들어오는 돈은 0원이라 매각 기회가 중요해요."},
     ]
 )
 
@@ -175,6 +211,7 @@ KIND_NAMES = {
     "oneroom": "원룸 오피스텔", "villa": "투룸 빌라", "land": "토지", "vending": "자판기·기계",
     "gold": "금", "multi": "다가구주택", "shop": "상가", "cafe": "카페·음식점", "carwash": "세차장",
     "parking": "주차장", "laundry": "빨래방",
+    "condo_2_1": "콘도 (방 2·욕실 1)", "house_3_2": "주택 (방 3·욕실 2)",
 }
 
 # ── 시장 카드 ───────────────────────────────────────────
@@ -183,6 +220,10 @@ KIND_NAMES = {
 # repair: 해당 kind를 가진 '현재 플레이어'만 1채당 amount 지출
 # none: 아무 일 없음
 MARKET_CARDS = [
+    {"type": "offer", "kind": "condo_2_1", "price": _from_dollars(45_000), "text": "임대용 소형 콘도를 찾던 매수자가 제안가를 냈어요."},
+    {"type": "offer", "kind": "condo_2_1", "price": _from_dollars(65_000), "text": "소형 콘도의 거래가 활발해지면서 투자자가 높은 금액을 제시했어요."},
+    {"type": "offer", "kind": "house_3_2", "price": _from_dollars(65_000), "text": "방 세 개가 필요한 가구가 집을 구하고 있어요."},
+    {"type": "offer", "kind": "house_3_2", "price": _from_dollars(135_000), "text": "가족용 주택의 매물이 줄자 높은 가격에 사겠다는 제안이 들어왔어요."},
     {"type": "offer", "kind": "oneroom", "price": 13000, "text": "신혼부부가 원룸 오피스텔을 찾고 있어요."},
     {"type": "offer", "kind": "oneroom", "price": 11000, "text": "투자자가 원룸 오피스텔을 사고 싶어 해요."},
     {"type": "offer", "kind": "villa", "price": 17000, "text": "재개발 소식! 투룸 빌라 매수 문의가 몰립니다."},

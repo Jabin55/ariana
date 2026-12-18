@@ -57,10 +57,15 @@ function h(tag, attrs, ...kids) {
 }
 
 function won(n) {
-  n = Math.round(n || 0);
+  n = Math.round((n || 0) * 10_000);
   const sign = n < 0 ? "-" : "";
   n = Math.abs(n);
-  const eok = Math.floor(n / 10000), man = n % 10000;
+  const whole = Math.floor(n / 10_000), remainder = n % 10_000;
+  const eok = Math.floor(whole / 10_000), man = whole % 10_000;
+  if (remainder) {
+    const prefix = (eok ? `${eok.toLocaleString()}억 ` : "") + (man ? `${man.toLocaleString()}만 ` : "");
+    return `${sign}${prefix}${remainder.toLocaleString()}원`;
+  }
   if (eok && man) return `${sign}${eok.toLocaleString()}억 ${man.toLocaleString()}만원`;
   if (eok) return `${sign}${eok.toLocaleString()}억원`;
   return `${sign}${man.toLocaleString()}만원`;
@@ -852,22 +857,31 @@ function cardView(c) {
   let title = "", body = null, rows = [], note = null;
   if (c.type === "stock") {
     title = `${META.stocks[c.symbol]} 주식`;
+    body = c.text;
     rows = [["종목 코드", c.symbol], ["1주 거래가", won(c.price)], ["배당 수익률", "0%"]];
-    const range = META.stockPriceRanges?.[c.symbol];
-    if (range) rows.push(["게임 내 거래 범위", priceRange(range)]);
-    note = "카드를 뽑은 사람은 살 수 있고, 쳇바퀴에서 이 종목을 가진 사람은 누구나 같은 1주 가격에 팔 수 있어요.";
+    const range = c.referenceRange || META.stockPriceRanges?.[c.symbol];
+    if (range) rows.push([c.referenceRange ? "통상 거래 범위" : "게임 내 거래 범위", priceRange(range)]);
+    if (c.sellOnly) rows.push(["거래 조건", "보유 주식 매도 전용"]);
+    note = c.sellOnly ? "쳇바퀴에서 이 종목을 가진 참가자는 카드에 나온 가격으로 팔 수 있어요."
+      : "카드를 뽑은 사람은 살 수 있고, 쳇바퀴에서 이 종목을 가진 사람은 누구나 같은 1주 가격에 팔 수 있어요.";
   } else if (c.type === "asset") {
     title = c.name; body = c.text;
     rows = [["가격", won(c.cost)], ["계약금", won(c.down)], ["대출", won(c.cost - c.down)], ["월 현금흐름", signed(c.cf)]];
-    if (c.deck === "big") {
-      const annualReturn = (12 * c.cf / c.down).toLocaleString("ko-KR", { style: "percent", maximumFractionDigits: 1 });
+    if (c.deck === "big" || c.deck === "small") {
+      const annualReturn = c.down > 0
+        ? (12 * c.cf / c.down).toLocaleString("ko-KR", { style: "percent", maximumFractionDigits: 1 })
+        : "계약금 0원으로 계산 불가";
       rows.push(["계약금 기준 연 수익률", annualReturn]);
       const range = META.marketOfferRanges?.[c.kind];
       if (range) rows.push(["시장 카드 매각 제안가", priceRange(range)]);
-      note = "연 수익률은 (월 현금흐름 × 12) ÷ 계약금이에요. 매각 제안은 해당 시장 카드가 나올 때 적용돼요.";
+      if (c.down > 0) note = "연 수익률은 (월 현금흐름 × 12) ÷ 계약금이에요.";
     }
-  } else if (c.type === "split" || c.type === "delist") {
-    title = c.type === "split" ? "주식 분할" : "상장 폐지"; body = c.text;
+  } else if (c.type === "split" || c.type === "capitalReduction" || c.type === "delist") {
+    const event = { split: "주식 분할", capitalReduction: "감자", delist: "상장 폐지" }[c.type];
+    const holdings = { split: "2배", capitalReduction: "절반 (1주 미만 버림)", delist: "0주" }[c.type];
+    title = `${META.stocks[c.symbol]} ${c.name || event}`;
+    body = c.text;
+    rows = [["보유 주식 수", holdings], ["거래 조건", "보유 수량에 자동 반영"]];
   } else if (c.deck === "market") {
     body = c.text;
     const kind = META.kindNames[c.kind];
@@ -928,7 +942,7 @@ function calcBox(cur, myTurn) {
     h("h4", {}, myTurn ? check.question : `${who.name} 님이 계산하고 있어요: ${check.label}`),
     fb ? h("p", { class: "calc-feedback" }, fb.text) : h("p", {}, check.how),
     myTurn && h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); submit(); } },
-      input("calcAnswer", { inputmode: "numeric", placeholder: "숫자만 (만원 단위)", "aria-label": "계산한 금액(만원)", autocomplete: "off" }),
+      input("calcAnswer", { inputmode: "decimal", placeholder: "금액 입력 (만원 단위)", "aria-label": "계산한 금액(만원)", autocomplete: "off" }),
       h("span", { class: "small" }, "만원"),
       h("button", { class: "btn primary", type: "submit" }, "확인")),
   );
@@ -962,7 +976,7 @@ function paydayCalcBox(myTurn) {
     fb ? h("p", { class: "calc-feedback" }, fb.text)
       : h("p", {}, `손익계산서를 보고 총수입 − 총지출을 계산하세요.${count > 1 ? ` 월급날을 ${count}번 지났으니 × ${count}번 해요.` : ""}`),
     h("form", { class: "row", onsubmit: submit },
-      input("calcAnswer", { inputmode: "numeric", placeholder: "숫자만 (만원 단위)", "aria-label": "받을 돈(만원)", autocomplete: "off" }),
+      input("calcAnswer", { inputmode: "decimal", placeholder: "금액 입력 (만원 단위)", "aria-label": "받을 돈(만원)", autocomplete: "off" }),
       h("span", { class: "small" }, "만원"),
       h("button", { class: "btn primary", type: "submit" }, "받기"),
       h("button", { class: "btn", type: "button", onclick: close }, "닫기")),
@@ -1033,11 +1047,11 @@ function centerView(myTurn) {
         const cost = q * c.price;
         const loan = Math.max(0, Math.ceil((cost - m.cash) / META.bankUnit) * META.bankUnit);
         A.push(h("div", { class: "stock-buy-wrap" }, h("div", { class: "stock-buy" },
-          input("buyQty", { type: "number", min: 1, step: 10, placeholder: "주식 수", "aria-label": "살 주식 수", oninput: () => render() }),
+          input("buyQty", { type: "number", min: 1, step: 1, placeholder: "주식 수", "aria-label": "살 주식 수", oninput: () => render() }),
           h("button", { id: "buy-stock", class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
             q > 0 ? `사기 (${won(cost)}${loan > 0 ? `, 대출 ${won(loan)}` : ""})` : "사기"),
           h("button", { id: "pass-stock", class: "btn", onclick: () => send("pass") }, "안 사기"))),
-          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(m.cash / c.price)).toLocaleString()}주`));
+          h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(Math.round(m.cash * 10_000) / Math.round(c.price * 10_000))).toLocaleString()}주`));
       } else {
         A.push(h("div", { class: "row" },
           h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),

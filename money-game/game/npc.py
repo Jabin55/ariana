@@ -58,8 +58,8 @@ def _turn_move(room: Room, player: dict) -> dict | None:
             deck = decks[-1] if cash >= 2_000 else decks[0]
             return {"type": "drawCard", "deck": deck, "rollId": room.roll_id}
         case "deal":
-            if card["type"] == "stock" and card["price"] <= 2:
-                shares = min(100, (cash - 100) // card["price"])
+            if card["type"] == "stock" and card["price"] <= 2 and not card.get("sellOnly"):
+                shares = min(100, round((cash - 100) * 10_000) // round(card["price"] * 10_000))
                 if shares > 0:
                     return {"type": "buy", "qty": shares}
             if card["type"] == "asset":

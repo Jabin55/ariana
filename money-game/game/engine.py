@@ -23,11 +23,14 @@ class GameError(Exception):
     """사용자에게 그대로 보여 줄 수 있는 규칙 위반."""
 
 
-def won(n: int) -> str:
-    """만원 단위 정수를 읽기 쉬운 문자열로 (예: 12500 → '1억 2,500만원')."""
+def won(n: int | float) -> str:
+    """만원 단위 금액을 원까지 표시한다."""
     sign = "-" if n < 0 else ""
-    n = abs(int(n))
-    eok, man = divmod(n, 10000)
+    whole, remainder = divmod(round(abs(n) * 10_000), 10_000)
+    eok, man = divmod(whole, 10_000)
+    if remainder:
+        prefix = (f"{eok:,}억 " if eok else "") + (f"{man:,}만 " if man else "")
+        return f"{sign}{prefix}{remainder:,}원"
     if eok and man:
         return f"{sign}{eok:,}억 {man:,}만원"
     if eok:
@@ -49,12 +52,17 @@ class Deck:
 
 
 # ── 플레이어 계산 ───────────────────────────────────────
-def passive_income(p) -> int:
-    return sum(a["cf"] for a in p["assets"])
+def _change_cash(p, amount):
+    # 만원 단위 소수점 네 자리까지가 실제 원화 금액이다.
+    p["cash"] = round(p["cash"] + amount, 4)
 
 
-def total_income(p) -> int:
-    return p["salary"] + passive_income(p)
+def passive_income(p) -> int | float:
+    return round(sum(a["cf"] for a in p["assets"]), 4)
+
+
+def total_income(p) -> int | float:
+    return round(p["salary"] + passive_income(p), 4)
 
 
 def bank_interest(p) -> int:
@@ -66,8 +74,8 @@ def total_expenses(p) -> int:
             + sum(l["pay"] for l in p["loans"].values()) + bank_interest(p))
 
 
-def monthly_cashflow(p) -> int:
-    return total_income(p) - total_expenses(p)
+def monthly_cashflow(p) -> int | float:
+    return round(total_income(p) - total_expenses(p), 4)
 
 
 def total_debt(p) -> int:
@@ -127,7 +135,7 @@ class Room:
         self._reset_game_state()
 
     def _reset_game_state(self):
-        self.stock_prices: dict[str, int] = {}   # 종목별 마지막으로 나온 주가 (순자산 계산용)
+        self.stock_prices: dict[str, int | float] = {}   # 종목별 마지막으로 나온 주가 (순자산 계산용)
         self.turn = 0
         self.phase = None
         self.card = None
@@ -286,7 +294,7 @@ class Room:
             })
             if not p["dream"]:
                 p["dream"] = self.rng.choice(D.DREAMS)["id"]
-            p["cash"] = job["savings"] + monthly_cashflow(p)
+            p["cash"] = round(job["savings"] + monthly_cashflow(p), 4)
         self.rng.shuffle(self.players)
         self.status = "playing"
         self.turn = 0
@@ -295,19 +303,19 @@ class Room:
         self._log(f"{self.current['name']} 님 차례입니다.", "turn")
 
     # ── 돈 ────────────────────────────────────────────
-    def _borrow(self, p, amount: int, auto: bool = False):
-        units = -(-amount // D.BANK_UNIT)
+    def _borrow(self, p, amount: int | float, auto: bool = False):
+        units = ceil(amount / D.BANK_UNIT)
         amount = units * D.BANK_UNIT
         p["bankLoan"] += amount
-        p["cash"] += amount
+        _change_cash(p, amount)
         self._log(f"{p['name']} 님이 은행에서 {won(amount)}을 {'자동으로 ' if auto else ''}빌렸어요 "
                   f"(월 이자 +{won(units * D.BANK_RATE)}).", "loan")
 
-    def _pay(self, p, amount: int, reason: str):
+    def _pay(self, p, amount: int | float, reason: str):
         """돈을 내고, 받을 월급이 있으면 차례가 끝날 때까지 대출 정산을 미룬다."""
         if amount <= 0:
             return
-        p["cash"] -= amount
+        _change_cash(p, -amount)
         if not self._has_payday_funds(p):
             self._settle_cash_shortfall(p)
 
@@ -368,7 +376,7 @@ class Room:
             if q.get("track") != track:  # 쳇바퀴 탈출 순간은 기록하지 않는다
                 continue
             now = ledger_figures(q)
-            changes = [{"key": key, "label": label, "delta": now[key] - old[key], "after": now[key]}
+            changes = [{"key": key, "label": label, "delta": round(now[key] - old[key], 4), "after": now[key]}
                        for key, label, _ in ledger_table(q) if now[key] != old[key]]
             if not changes:
                 continue
@@ -546,16 +554,18 @@ class Room:
     def _manual(self, p) -> bool:
         return self.settings.get("calc") == "manual" and not p["isNpc"]
 
-    def _answer_ok(self, p, kind: str, a: dict, correct: int, hint: str, formula: str) -> bool:
+    def _answer_ok(self, p, kind: str, a: dict, correct: int | float, hint: str, formula: str) -> bool:
         """학생이 쓴 답을 확인한다. 틀리면 도움말을 남기고, 두 번째부터는 계산식을 보여 준다."""
         raw = str(a.get("answer", "")).replace(",", "").replace("만원", "").replace("만", "").strip()
         try:
-            answer = int(raw)
+            answer = float(raw)
+            if not abs(answer) < 10**15:
+                raise ValueError
         except ValueError:
             raise GameError("계산한 금액을 숫자로 입력하세요. (만원 단위)")
         old = self.calc_feedback.get(p["id"])
         fb = old if old and old["kind"] == kind else {"player": p["id"], "kind": kind, "misses": 0}
-        if answer == correct:
+        if answer == round(correct, 4):
             self.calc_feedback.pop(p["id"], None)
             return True
         fb["misses"] += 1
@@ -608,7 +618,7 @@ class Room:
         before = p["cash"]
         self.payday = None
         p["knownCashflow"] = monthly_cashflow(p)  # 직접 계산 모드: 한 번 계산한 값은 바뀌기 전까지 재무제표에 보여 준다
-        p["cash"] += amount
+        _change_cash(p, amount)
         times = f" × {count}번" if count > 1 else ""
         self._log(f"{p['name']} 님 월급날: 총수입 {won(total_income(p))} − 총지출 {won(total_expenses(p))}"
                   f" = {won(monthly_cashflow(p))}{times} → 현금 {won(before)} + {won(amount)} = {won(p['cash'])}", "pay")
@@ -664,6 +674,8 @@ class Room:
         label = "작은 기회" if size == "small" else "큰 기회"
         if card["type"] == "stock":
             self.stock_prices[card["symbol"]] = card["price"]
+            if card.get("sellOnly"):
+                self.phase = "dealDone"
             self.stock_trade_id = self.version + 1
             self.stock_sale_pending = {
                 q["id"] for q in self.players
@@ -680,8 +692,16 @@ class Room:
                 if q["track"] == "rat" and q.get("stocks", {}).get(card["symbol"]):
                     q["stocks"][card["symbol"]] *= 2
             if card["symbol"] in self.stock_prices:   # 주식 수가 2배가 되면 한 주 값은 절반
-                self.stock_prices[card["symbol"]] //= 2
+                self.stock_prices[card["symbol"]] /= 2
             self._log(card["text"], "card")
+            self.phase = "end"
+        elif card["type"] == "capitalReduction":
+            for q in self.players:
+                if q["track"] == "rat" and card["symbol"] in q.get("stocks", {}):
+                    shares = q["stocks"].pop(card["symbol"]) // 2
+                    if shares:
+                        q["stocks"][card["symbol"]] = shares
+            self._log(card["text"], "bad")
             self.phase = "end"
         elif card["type"] == "delist":
             for q in self.players:
@@ -695,6 +715,8 @@ class Room:
         self._need_turn(p, "deal")
         c = self.card
         if c["type"] == "stock":
+            if c.get("sellOnly"):
+                raise GameError("이번 카드는 보유 주식 매도에만 사용할 수 있어요.")
             try:
                 qty = int(a.get("qty", 0))
             except (TypeError, ValueError, OverflowError):
@@ -786,7 +808,7 @@ class Room:
         if not p["stocks"][sym]:
             del p["stocks"][sym]
         self.stock_sale_pending.discard(p["id"])
-        p["cash"] += gain
+        _change_cash(p, gain)
         self._log(f"{p['name']} 님이 {D.STOCKS[sym]} {qty:,}주를 {won(gain)}에 팔았어요.", "sell")
 
     # 시장
@@ -799,7 +821,7 @@ class Room:
             for q in (player for player in self.players if player["track"] == "rat"):
                 for asset in q.get("assets", []):
                     if asset["kind"] == card["kind"]:
-                        asset["cf"] += card["amount"]
+                        asset["cf"] = round(asset["cf"] + card["amount"], 4)
         elif card["type"] == "repair":
             n = sum(1 for asset in p["assets"] if asset["kind"] == card["kind"])
             if n:
@@ -818,7 +840,7 @@ class Room:
             raise GameError("이 제안으로 팔 수 있는 자산이 아니에요.")
         proceeds = c["price"] - asset["mortgage"]
         p["assets"].remove(asset)
-        p["cash"] += proceeds
+        _change_cash(p, proceeds)
         self._log(f"{p['name']} 님이 {asset['name']}을(를) {won(c['price'])}에 팔았어요 "
                   f"(대출 {won(asset['mortgage'])} 갚고 {won(proceeds)} 받음).", "sell")
         if not self._has_payday_funds(p):
@@ -899,14 +921,14 @@ class Room:
                 raise GameError(f"은행 대출은 {won(D.BANK_UNIT)} 단위로, 빌린 금액까지만 갚을 수 있어요.")
             if amount > p["cash"]:
                 raise GameError("현금이 부족해요.")
-            p["cash"] -= amount
+            _change_cash(p, -amount)
             p["bankLoan"] -= amount
             self._log(f"{p['name']} 님이 은행 대출 {won(amount)}을 갚았어요.", "good")
         elif key in p["loans"]:
             loan = p["loans"][key]
             if loan["debt"] > p["cash"]:
                 raise GameError(f"현금이 부족해요. {D.LOAN_NAMES[key]}을 다 갚으려면 {won(loan['debt'])}이 필요해요.")
-            p["cash"] -= loan["debt"]
+            _change_cash(p, -loan["debt"])
             del p["loans"][key]
             # 직접 계산 모드에서는 줄어든 월 지출을 학생이 계산하므로 기록에 쓰지 않는다
             self._log(f"{p['name']} 님이 {D.LOAN_NAMES[key]} {won(loan['debt'])}을 모두 갚았어요!"
@@ -1139,7 +1161,7 @@ class Room:
     def net_worth(self, p):
         """순자산 = 현금 + 자산(산 값) + 주식(마지막으로 나온 주가) − 모든 부채."""
         stocks = sum(qty * self.stock_prices.get(sym, 0) for sym, qty in p.get("stocks", {}).items())
-        return p["cash"] + sum(a["cost"] for a in p["assets"]) + stocks - total_debt(p)
+        return round(p["cash"] + sum(a["cost"] for a in p["assets"]) + stocks - total_debt(p), 4)
 
     def ranking(self):
         # 우승자 > 패스트트랙 > 쳇바퀴. 쳇바퀴끼리는 탈출 진행률(불로소득 ÷ 총지출), 같으면 순자산.

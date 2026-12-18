@@ -843,8 +843,11 @@ def test_spectator_host_can_watch_npcs_only_game():
         move = next_move(room)
         if move is None:
             break
-        movers.add(move[0])
+        if room.status == "playing" and move[1]["type"] == "roll":
+            movers.add(move[0])
         room.act(*move)
+        if len(movers) == 4:
+            break
     assert room.status == "playing" and len(movers) == 4
 
 
@@ -1131,3 +1134,88 @@ def test_only_host_can_kick_during_game():
     other = next(p for p in room.players if p["id"] != room.host_id)
     with pytest.raises(GameError):
         room.act(other["id"], {"type": "kick", "player": room.players[0]["id"]})
+
+
+def _draw_small_deal_for_test(room, card):
+    player = room.current
+    player["pos"] = D.RAT_BOARD.index("deal")
+    room.phase = "drawCard"
+    room.decks["small"].pile = [dict(card)]
+    room.act(player["id"], {"type": "drawCard", "deck": "small", "rollId": room.roll_id})
+
+
+def test_tesla_quotes_buy_or_sell_at_the_card_price():
+    room = make_room(2)
+    buyer = room.current
+    seller = next(p for p in room.players if p is not buyer)
+    buyer["cash"] = seller["cash"] = 200
+    quotes = {c["price"]: c for c in D.SMALL_DEALS if c.get("symbol") == "TSLA" and c["type"] == "stock"}
+    assert set(quotes) == {0.7, 5.6, 11.2}
+
+    _draw_small_deal_for_test(room, quotes[0.7])
+    room.act(buyer["id"], {"type": "buy", "qty": 3})
+    assert buyer["cash"] == 197.9
+    assert buyer["stocks"]["TSLA"] == 3
+
+    seller["stocks"]["TSLA"] = 2
+    _draw_small_deal_for_test(room, quotes[11.2])
+    assert room.phase == "dealDone"
+    with pytest.raises(GameError):
+        room.act(buyer["id"], {"type": "buy", "qty": 1})
+    room.act(seller["id"], {"type": "sellStock", "qty": 2, "tradeId": room.stock_trade_id})
+    assert seller["cash"] == 222.4
+    assert "TSLA" not in seller["stocks"]
+
+
+def test_tesla_share_events_apply_without_a_trade():
+    room = make_room(2)
+    player = room.current
+    other = next(p for p in room.players if p is not player)
+    player["stocks"] = {"TSLA": 3, "HB": 10}
+    other["stocks"] = {"TSLA": 1}
+    room.stock_prices["TSLA"] = 0.7
+    events = {c["type"]: c for c in D.SMALL_DEALS if c.get("symbol") == "TSLA"}
+
+    before = room.net_worth(player)
+    _draw_small_deal_for_test(room, events["split"])
+    assert room.phase == "end"
+    assert room.net_worth(player) == before
+    assert player["stocks"] == {"TSLA": 6, "HB": 10}
+    assert other["stocks"]["TSLA"] == 2
+
+    player["stocks"]["TSLA"] = 5
+    other["stocks"]["TSLA"] = 1
+    _draw_small_deal_for_test(room, events["capitalReduction"])
+    assert room.phase == "end"
+    assert player["stocks"] == {"TSLA": 2, "HB": 10}
+    assert "TSLA" not in other["stocks"]
+    with pytest.raises(GameError):
+        room.act(player["id"], {"type": "sellStock", "qty": 1})
+
+
+def test_reference_properties_keep_exact_cashflow_and_match_market_offers():
+    room = make_room(1)
+    player = room.current
+    room.settings["calc"] = "manual"
+    player["cash"] = 1_000
+    homes = [c for c in D.SMALL_DEALS if c.get("kind") in ("house_3_2", "condo_2_1")]
+    assert {(c["cost"], c["down"], c["cf"]) for c in homes} == {
+        (5600, 700, 30.8), (7000, 560, 18.2), (6300, 280, 35), (7000, 0, -14),
+    }
+    condo = next(c for c in homes if c["kind"] == "condo_2_1")
+    _draw_small_deal_for_test(room, condo)
+    room.act(player["id"], {"type": "buy"})
+    assert player["cash"] == 300
+    assert player["assets"][0]["mortgage"] == 4900
+    assert passive_income(player) == 30.8
+    room.act(player["id"], {"type": "answerCalc", "answer": "30.8"})
+    assert player["id"] not in room.calc_checks
+
+    player["pos"] = D.RAT_BOARD.index("market")
+    offer = next(c for c in D.MARKET_CARDS if c.get("kind") == "condo_2_1")
+    room.phase = "drawCard"
+    room.decks["market"].pile = [dict(offer)]
+    room.act(player["id"], {"type": "drawCard", "deck": "market", "rollId": room.roll_id})
+    room.act(player["id"], {"type": "sellAsset", "asset": player["assets"][0]["id"]})
+    assert player["cash"] == 1700
+    assert passive_income(player) == 0
