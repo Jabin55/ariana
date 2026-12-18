@@ -470,6 +470,8 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 @container (max-width: 27rem) {
   .center .btn { padding: 6px; }
   .center .card dl { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); column-gap: 5px; }
+  .center:has(.card-summary) > .turnline { flex-wrap: nowrap; }
+  .center:has(.card-summary) .turnline-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .dice { display: flex; justify-content: center; gap: clamp(3px, 1.3cqi, 6px); max-width: 100%; }
 .die {
@@ -485,6 +487,7 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 }
 .card .kind { font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
 .card h3 { margin: 4px 0 6px; font-size: 19px; }
+.card .card-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin: 0 0 6px; }
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0 0; }
 .card dt { color: var(--muted); }
 .card dd { margin: 0; font-weight: 700; }

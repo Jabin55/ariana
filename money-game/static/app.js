@@ -854,14 +854,16 @@ function priceRange([low, high]) {
 function cardView(c) {
   if (!c) return null;
   const kindLabel = { small: "작은 기회", big: "큰 기회", market: "시장 소식", spend: "소비", fast: "패스트트랙" }[c.deck];
-  let title = "", body = null, rows = [], note = null;
+  let title = "", summary = null, body = null, rows = [], note = null;
   if (c.type === "stock") {
     title = `${META.stocks[c.symbol]} 주식`;
+    summary = h("p", { class: "card-summary" },
+      h("strong", {}, `주당 ${won(c.price)}`),
+      c.sellOnly && h("span", { class: "badge" }, "매도 전용"));
     body = c.text;
-    rows = [["종목 코드", c.symbol], ["1주 거래가", won(c.price)], ["배당 수익률", "0%"]];
+    rows = [["종목 코드", c.symbol], ["배당 수익률", "0%"]];
     const range = c.referenceRange || META.stockPriceRanges?.[c.symbol];
     if (range) rows.push([c.referenceRange ? "통상 거래 범위" : "게임 내 거래 범위", priceRange(range)]);
-    if (c.sellOnly) rows.push(["거래 조건", "보유 주식 매도 전용"]);
     note = c.sellOnly ? "쳇바퀴에서 이 종목을 가진 참가자는 카드에 나온 가격으로 팔 수 있어요."
       : "카드를 뽑은 사람은 살 수 있고, 쳇바퀴에서 이 종목을 가진 사람은 누구나 같은 1주 가격에 팔 수 있어요.";
   } else if (c.type === "asset") {
@@ -878,10 +880,12 @@ function cardView(c) {
     }
   } else if (c.type === "split" || c.type === "capitalReduction" || c.type === "delist") {
     const event = { split: "주식 분할", capitalReduction: "감자", delist: "상장 폐지" }[c.type];
-    const holdings = { split: "2배", capitalReduction: "절반 (1주 미만 버림)", delist: "0주" }[c.type];
+    const holdings = { split: "2배", capitalReduction: "절반", delist: "0주" }[c.type];
     title = `${META.stocks[c.symbol]} ${c.name || event}`;
+    summary = h("p", { class: "card-summary" }, h("strong", {}, `보유 주식 ${holdings}`));
     body = c.text;
-    rows = [["보유 주식 수", holdings], ["거래 조건", "보유 수량에 자동 반영"]];
+    rows = [["거래 조건", "보유 수량에 자동 반영"]];
+    if (c.type === "capitalReduction") note = "1주 미만으로 남는 수량은 버려요.";
   } else if (c.deck === "market") {
     body = c.text;
     const kind = META.kindNames[c.kind];
@@ -907,7 +911,7 @@ function cardView(c) {
     else if (c.type === "crisis") title = "위기: " + c.name;
   }
   return h("div", { class: "card " + c.deck },
-    h("div", { class: "kind" }, kindLabel), h("h3", {}, title), body && h("div", {}, body),
+    h("div", { class: "kind" }, kindLabel), h("h3", {}, title), summary, body && h("div", {}, body),
     rows.length > 0 && h("dl", {}, rows.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
     note && h("p", { class: "card-note muted small" }, note));
 }
@@ -989,9 +993,10 @@ function centerView(myTurn) {
   const c = S.card;
   const out = [];
   if (cur) {
+    const turnLabel = myTurn ? "내 차례예요!" : `${cur.name} 님 차례`;
     out.push(h("div", { class: "turnline" },
       h("span", { class: "dot", style: { background: cur.color } }),
-      myTurn ? "내 차례예요!" : `${cur.name} 님 차례`,
+      h("span", { class: "turnline-name", title: turnLabel }, turnLabel),
       cur.isNpc && h("span", { class: "badge" }, "NPC"),
       cur.track === "fast" && h("span", { class: "badge fast" }, "패스트트랙")));
   }
