@@ -195,6 +195,8 @@ const SOUND_KEY = "salary-escape-sound";
 let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
 let audioCtx = null;
 let audioResume = null;
+let diceSoundEnd = 0;
+let stepSoundEnd = 0;
 
 function audioIsRunning() {
   return soundOn && audioCtx?.state === "running";
@@ -224,25 +226,34 @@ function unlockSound() {
   } catch { /* 오디오를 사용할 수 없는 기기에서도 게임을 진행한다. */ }
 }
 
-function tone(freq, start, dur, vol = 0.12, type = "sine") {
-  const t = audioCtx.currentTime + start;
+function tone(freq, start, dur, vol = 0.12, type = "sine", startAt = audioCtx.currentTime) {
+  const t = startAt + start;
+  const end = t + dur + 0.02;
   const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
   osc.type = type; osc.frequency.setValueAtTime(freq, t);
   osc.frequency.exponentialRampToValueAtTime(freq * 0.8, t + dur);
   gain.gain.setValueAtTime(vol, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(gain).connect(audioCtx.destination);
-  osc.start(t); osc.stop(t + dur + 0.02);
+  osc.start(t); osc.stop(end);
+  return end;
 }
 function playSound(kind) {
   if (!soundOn) return;
   if (!audioIsRunning()) {
-    audioResume?.then(() => { if (audioIsRunning()) playSound(kind); });
+    // 주사위와 발소리를 나중에 재생하면 이미 진행한 애니메이션과 어긋난다.
+    if (kind !== "dice" && kind !== "step") {
+      audioResume?.then(() => { if (audioIsRunning()) playSound(kind); });
+    }
     return;
   }
   try {
-    if (kind === "dice") [0, 0.06, 0.13, 0.21].forEach((s, i) => tone(300 + i * 60, s, 0.06, 0.18, "triangle"));
-    else if (kind === "step") tone(760, 0, 0.035, 0.14, "triangle");
+    if (kind === "dice") {
+      const startAt = Math.max(audioCtx.currentTime, diceSoundEnd, stepSoundEnd);
+      [0, 0.06, 0.13, 0.21].forEach((offset, index) => {
+        diceSoundEnd = tone(300 + index * 60, offset, 0.06, 0.18, "triangle", startAt);
+      });
+    } else if (kind === "step") stepSoundEnd = tone(760, 0, 0.035, 0.14, "triangle");
     else if (kind === "card") tone(620, 0, 0.12, 0.16, "triangle");
     else if (kind === "finish") [523, 659, 784].forEach((freq, i) => tone(freq, i * 0.12, 0.16, 0.17));
     else tone(880, 0, 0.07, 0.09);
@@ -746,6 +757,10 @@ function syncMoves() {
 function stepMoves() {
   moveTimer = null;
   if (!S?.players) return;
+  if (audioCtx?.state === "running" && audioCtx.currentTime < diceSoundEnd) {
+    moveTimer = setTimeout(stepMoves, Math.ceil((diceSoundEnd - audioCtx.currentTime) * 1000));
+    return;
+  }
   const visibleTrack = (spectating() ? viewedPlayer() : me())?.track || "rat";
   let more = false;
   for (const p of S.players) {
