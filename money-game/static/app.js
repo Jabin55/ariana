@@ -211,7 +211,7 @@ let audioCtx = null;
 let audioResume = null;
 let diceSoundEnd = 0;
 let stepSoundEnd = 0;
-let fireworksSoundEnd = 0;
+let landingSoundEnd = 0;
 
 function audioIsRunning() {
   return soundOn && audioCtx?.state === "running";
@@ -241,12 +241,12 @@ function unlockSound() {
   } catch { /* 오디오를 사용할 수 없는 기기에서도 게임을 진행한다. */ }
 }
 
-function tone(freq, start, dur, vol = 0.12, type = "sine", startAt = audioCtx.currentTime) {
+function tone(freq, start, dur, vol = 0.12, type = "sine", startAt = audioCtx.currentTime, pitchRatio = 0.8) {
   const t = startAt + start;
   const end = t + dur + 0.02;
   const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
   osc.type = type; osc.frequency.setValueAtTime(freq, t);
-  osc.frequency.exponentialRampToValueAtTime(freq * 0.8, t + dur);
+  osc.frequency.exponentialRampToValueAtTime(freq * pitchRatio, t + dur);
   gain.gain.setValueAtTime(vol, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(gain).connect(audioCtx.destination);
@@ -304,24 +304,33 @@ function playFireworks(startAt) {
   return tone(1319, 0.36, 0.18, 0.09, "sine", startAt);
 }
 
+function playJobLoss(startAt) {
+  // 라단조 느낌의 내림 선율 (미 → 도 → 라).
+  tone(329.63, 0, 0.19, 0.14, "triangle", startAt, 1);
+  tone(261.63, 0.16, 0.2, 0.14, "triangle", startAt, 1);
+  tone(110, 0.33, 0.36, 0.1, "sine", startAt, 1);
+  return tone(220, 0.33, 0.36, 0.15, "triangle", startAt, 1);
+}
+
 function playSound(kind) {
   if (!soundOn) return;
   if (!audioIsRunning()) {
     // 애니메이션에 맞춘 소리는 나중에 재생하지 않는다.
-    if (!["dice", "step", "fireworks", "shuffle"].includes(kind)) {
+    if (!["dice", "step", "fireworks", "jobloss", "shuffle"].includes(kind)) {
       audioResume?.then(() => { if (audioIsRunning()) playSound(kind); });
     }
     return;
   }
   try {
     if (kind === "dice") {
-      const startAt = Math.max(audioCtx.currentTime, diceSoundEnd, stepSoundEnd, fireworksSoundEnd);
+      const startAt = Math.max(audioCtx.currentTime, diceSoundEnd, stepSoundEnd, landingSoundEnd);
       [0, 0.06, 0.13, 0.21].forEach((offset, index) => {
         diceSoundEnd = tone(300 + index * 60, offset, 0.06, 0.18, "triangle", startAt);
       });
     } else if (kind === "step") stepSoundEnd = tone(760, 0, 0.035, 0.14, "triangle");
-    else if (kind === "fireworks") {
-      fireworksSoundEnd = playFireworks(Math.max(audioCtx.currentTime, stepSoundEnd, fireworksSoundEnd));
+    else if (kind === "fireworks" || kind === "jobloss") {
+      const startAt = Math.max(audioCtx.currentTime, stepSoundEnd, landingSoundEnd);
+      landingSoundEnd = kind === "fireworks" ? playFireworks(startAt) : playJobLoss(startAt);
     } else if (kind === "shuffle") playCardShuffle();
     else if (kind === "card") tone(620, 0, 0.12, 0.16, "triangle");
     else if (kind === "finish") [523, 659, 784].forEach((freq, i) => tone(freq, i * 0.12, 0.16, 0.17));
@@ -892,7 +901,11 @@ function stepMoves() {
     s.pos = (s.pos + 1) % trackLength(s.track);
     if (S.status === "playing" && s.track === visibleTrack) {
       playSound("step");
-      if (s.pos === p.pos && s.track === "rat" && META.ratBoard[s.pos] === "child") playSound("fireworks");
+      if (s.pos === p.pos && s.track === "rat") {
+        const space = META.ratBoard[s.pos];
+        if (space === "child") playSound("fireworks");
+        else if (space === "jobloss") playSound("jobloss");
+      }
     }
     if (s.pos !== p.pos) more = true;
   }
