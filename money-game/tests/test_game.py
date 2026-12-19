@@ -1044,6 +1044,40 @@ def test_malformed_action_values_are_rejected_cleanly():
         lobby.act(q["id"], {"type": "setDream", "dream": [1, 2]})
 
 
+def test_open_room_list_only_shows_joinable_classrooms(monkeypatch):
+    import server
+
+    monkeypatch.setattr(server, "rooms", {})
+    monkeypatch.setattr(server, "_hits", {})
+    monkeypatch.setattr(server, "TEACHER_PASSWORD", "교사1234")
+    with TestClient(server.app) as client:
+        setup = client.post("/api/rooms/setup", json={
+            "roomName": "경제 수업", "mode": "escape", "calc": "manual", "password": "교사1234",
+        }).json()
+        preview = client.post("/api/rooms/fast-preview").json()
+        server.rooms[preview["code"]].status = "lobby"  # 미리 보기 게임을 끝내고 대기실로 돌아온 경우
+        assert client.get("/api/rooms").json() == {"rooms": []}
+
+        url = f"/api/rooms/{setup['code']}"
+        host = client.post(url + "/join", json={
+            "name": "선생님", "spectate": True, "hostSetupToken": setup["hostSetupToken"],
+        })
+        assert host.status_code == 200
+        listing = client.get("/api/rooms")
+        assert listing.headers["Cache-Control"] == "no-store"
+        assert listing.json() == {"rooms": [{
+            "code": setup["code"], "roomName": "경제 수업", "mode": "escape", "calc": "manual",
+        }]}
+
+        guest = {"name": "학생", "dream": D.DREAMS[0]["id"]}
+        assert client.post(url + "/join", json=guest).status_code == 200
+        room = server.rooms[setup["code"]]
+        room.act(host.json()["playerId"], {"type": "addNpc"})
+        room.act(host.json()["playerId"], {"type": "start"})
+        assert client.get("/api/rooms").json() == {"rooms": []}
+        assert client.post(url + "/join", json={**guest, "name": "늦게 온 학생"}).status_code == 409
+
+
 def test_teacher_password_required_to_open_room(monkeypatch):
     import server
 

@@ -75,11 +75,23 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 .home h1 span { color: var(--good); }
 .home .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .home .panel { display: flex; flex-direction: column; gap: 10px; }
-.home .panel > label, .entry-field label, .mode legend { font-weight: 700; }
+.home .panel > label, .join-code-form label, .entry-field label, .mode legend { font-weight: 700; }
 .home .code-input { text-transform: uppercase; letter-spacing: 6px; font-size: 22px; text-align: center; font-weight: 700; }
 .home footer { text-align: center; margin-top: 24px; }
 @media (max-width: 640px) { .home .cards { grid-template-columns: minmax(0, 1fr); } }
 .home .panel .input { width: 100%; min-width: 0; }
+.join-code-form { display: grid; gap: 10px; }
+.open-room-section { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.open-room-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.open-room-heading h3, #open-room-list p { margin: 0; }
+.open-rooms { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.open-room {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; text-align: left; background: #f7fafc;
+}
+.open-room:hover { background: #eff6ff; border-color: var(--accent); }
+.open-room-title { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.open-room-code { color: #1d4ed8; font-family: ui-monospace, monospace; letter-spacing: .08em; }
 
 /* ── 대기실 ── */
 .lobby { max-width: var(--page-width); margin: 0 auto; padding: 32px 20px; display: grid; gap: 16px; }

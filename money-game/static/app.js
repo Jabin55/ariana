@@ -384,6 +384,45 @@ function openRoomEntry(room) {
   document.getElementById("entryName")?.focus();
 }
 
+async function refreshOpenRooms() {
+  const list = document.getElementById("open-room-list");
+  if (!list || list.dataset.loading || document.hidden) return;
+  list.dataset.loading = "true";
+  let rooms;
+  try {
+    ({ rooms } = await api("/api/rooms"));
+  } catch {
+    // 코드 입력으로 방을 찾는 기능은 별도로 동작한다.
+  } finally {
+    delete list.dataset.loading;
+  }
+  if (!list.isConnected) return;
+  const snapshot = JSON.stringify(rooms ?? null);
+  if (snapshot === list.dataset.snapshot) return;
+  list.dataset.snapshot = snapshot;
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.id : null;
+  if (rooms?.length) {
+    const entries = rooms.map((room) => {
+      const button = h("button", {
+        id: `open-room-${room.code}`, class: "btn open-room", type: "button",
+        onclick: () => openRoomEntry(room),
+      },
+      h("span", { class: "open-room-title" }, h("strong", {}, room.roomName),
+        h("span", { class: "muted small" }, modeTitle(room.mode))),
+      h("span", { class: "open-room-code" }, room.code));
+      return h("li", {}, button);
+    });
+    list.replaceChildren(h("ul", { class: "open-rooms" }, entries));
+  } else {
+    list.replaceChildren(h("p", { class: "muted" },
+      rooms ? "지금 참가할 수 있는 방이 없어요." : "방 목록을 불러오지 못했어요. 새로고침하거나 방 코드를 입력해 주세요."));
+  }
+  if (focusedId) (document.getElementById(focusedId) || document.getElementById("refresh-open-rooms")).focus();
+}
+
+setInterval(refreshOpenRooms, 10_000);
+document.addEventListener("visibilitychange", refreshOpenRooms);
+
 function homeView() {
   const params = new URLSearchParams(location.search);
   if (params.get("room") && inputs.joinCode == null) inputs.joinCode = params.get("room").toUpperCase();
@@ -397,10 +436,13 @@ function homeView() {
     delete inputs.teacherPassword;
   });
   const findRoom = (event) => submitRoomForm(event, async () => {
+    const form = event.currentTarget;
     const code = (inputs.joinCode || "").trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) throw new Error("4글자 방 코드를 입력하세요.");
-    openRoomEntry(await api(`/api/rooms/${encodeURIComponent(code)}`));
+    const room = await api(`/api/rooms/${encodeURIComponent(code)}`);
+    if (form.isConnected) openRoomEntry(room);
   });
+  queueMicrotask(refreshOpenRooms);
   return h("div", { class: "home" },
     h("header", {},
       h("h1", {}, "월급쟁이 ", h("span", {}, "탈출")),
@@ -429,11 +471,21 @@ function homeView() {
             placeholder: "방을 만들려면 교사 비밀번호를 입력하세요" })],
         h("button", { class: "btn primary big", type: "submit" }, "방 개설"),
       ),
-      h("form", { class: "panel", onsubmit: findRoom },
-        h("h2", {}, "방 들어가기"),
-        h("label", { for: "joinCode" }, "방 코드"),
-        input("joinCode", { class: "input code-input", placeholder: "ABCD", maxlength: 4, autocomplete: "off", required: true }),
-        h("button", { class: "btn good big", type: "submit" }, "방 찾기"),
+      h("section", { class: "panel", "aria-labelledby": "join-room-title" },
+        h("h2", { id: "join-room-title" }, "방 들어가기"),
+        h("section", { class: "open-room-section", "aria-labelledby": "open-rooms-title" },
+          h("div", { class: "open-room-heading" },
+            h("h3", { id: "open-rooms-title" }, "개설 목록"),
+            h("button", {
+              id: "refresh-open-rooms", class: "btn", type: "button",
+              onclick: refreshOpenRooms,
+            }, "새로고침")),
+          h("div", { id: "open-room-list", "aria-live": "polite" },
+            h("p", { class: "muted" }, "개설된 방을 확인하고 있어요."))),
+        h("form", { class: "join-code-form", onsubmit: findRoom },
+          h("label", { for: "joinCode" }, "방 코드"),
+          input("joinCode", { class: "input code-input", placeholder: "ABCD", maxlength: 4, autocomplete: "off", required: true }),
+          h("button", { class: "btn good big", type: "submit" }, "방 찾기")),
       ),
     ),
     h("footer", { class: "row", style: { justifyContent: "center" } },
@@ -461,7 +513,7 @@ function roomEntryView() {
     let result;
     try { result = await api(`/api/rooms/${encodeURIComponent(room.code)}/join`, body); }
     catch (error) {
-      if ([403, 404].includes(error.status)) { saveRoomEntry(null); render(); }
+      if ([403, 404, 409].includes(error.status)) { saveRoomEntry(null); render(); }
       throw error;
     }
     saveSession({ code: result.code, token: result.token, playerId: result.playerId });

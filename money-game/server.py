@@ -17,7 +17,7 @@ from pathlib import Path
 from collections import deque
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -258,13 +258,24 @@ async def fast_preview_room(request: Request):
     return _session_info(room, me)
 
 
-@app.get("/api/rooms/{code}")
-async def room_info(code: str):
-    room = _find_room(code)
+@app.get("/api/rooms")
+async def open_rooms(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"rooms": [_room_info(room) for room in reversed(rooms.values())
+                      if room.setup_token and room.host_id and room.status == "lobby"]}
+
+
+def _check_room_joinable(room: Room) -> None:
     if not room.host_id:
         raise HTTPException(409, "방장이 접속할 때까지 기다려 주세요.")
     if room.status != "lobby":
         raise HTTPException(409, "이미 게임이 시작된 방입니다.")
+
+
+@app.get("/api/rooms/{code}")
+async def room_info(code: str):
+    room = _find_room(code)
+    _check_room_joinable(room)
     return _room_info(room)
 
 
@@ -280,8 +291,8 @@ async def join_room(request: Request, code: str, body: NameIn):
                 return _session_info(room, room.member(room.setup_player_id))
             except GameError as e:
                 raise HTTPException(403, "이 방에서 나간 참가자입니다.") from e
-    elif not room.host_id:
-        raise HTTPException(409, "방장이 접속할 때까지 기다려 주세요.")
+    else:
+        _check_room_joinable(room)
     if body.spectate:
         if body.hostSetupToken is None:
             raise HTTPException(403, "관전 모드는 방을 만든 사람만 쓸 수 있어요.")
