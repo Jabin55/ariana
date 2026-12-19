@@ -280,6 +280,23 @@ def test_rolling_waits_for_exactly_one_card_from_the_correct_deck(landing, deck,
             room.act(actor["id"], {"type": "endTurn"})
 
 
+def test_land_offer_can_end_turn_without_buying():
+    room = make_room(n=2)
+    player, other = room.players
+    land = next(card for card in D.SMALL_DEALS if card.get("kind") == "land")
+    room.decks["small"].pile = [dict(land)]
+    player["pos"] = 1
+    room.phase = "drawCard"
+    before = player["cash"], player["bankLoan"], list(player["assets"])
+
+    room.act(player["id"], {"type": "drawCard", "deck": "small"})
+    assert room.phase == "deal" and room.card["kind"] == "land"
+    room.act(player["id"], {"type": "endTurn"})
+
+    assert room.current is other and room.card is None
+    assert (player["cash"], player["bankLoan"], player["assets"]) == before
+
+
 def test_host_advancing_an_absent_player_applies_their_expense():
     room = make_room(n=2)
     actor = room.current

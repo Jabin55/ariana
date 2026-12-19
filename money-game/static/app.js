@@ -956,8 +956,9 @@ function boardView(m, myTurn) {
   const wideRows = slots / 2 + 2 - wideColumns;
   const fastCells = fast ? perimeter(wideColumns, wideRows) : null;
   const heading = fast ? "패스트트랙" : "쳇바퀴";
+  const card = S.card;
   const canEndTurn = ["end", "dealDone", "market", "fastAction"].includes(S.phase)
-    || (S.phase === "deal" && S.card?.type === "stock");
+    || (S.phase === "deal" && (card?.type === "stock" || (card?.type === "asset" && card.kind === "land")));
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("div", { class: "track-title" },
@@ -1127,11 +1128,14 @@ function cardView(c) {
     note && h("p", { class: "card-note muted small" }, note));
 }
 
-function loanNote(cost) {
-  const short = cost - me().cash;
-  if (short <= 0) return "";
+function automaticLoanAmount(cost, cash) {
   const unit = META.bankUnit;
-  return ` · 대출 ${won(Math.ceil(short / unit) * unit)} 자동`;
+  return Math.max(0, Math.ceil((cost - cash) / unit) * unit);
+}
+
+function loanNote(cost) {
+  const loan = automaticLoanAmount(cost, me().cash);
+  return loan > 0 ? ` · 대출 ${won(loan)} 자동` : "";
 }
 
 // 직접 계산 모드: 월급날 받을 돈, 자산을 산 뒤의 불로소득을 학생이 계산해 입력한다.
@@ -1261,16 +1265,20 @@ function centerView(myTurn) {
         const qty = Number(inputs.buyQty);
         const validQty = Number.isInteger(qty) && qty >= 1 && qty <= 100_000;
         const cost = validQty ? qty * c.price : 0;
-        const loan = Math.max(0, Math.ceil((cost - m.cash) / META.bankUnit) * META.bankUnit);
+        const loan = automaticLoanAmount(cost, m.cash);
         A.push(h("div", { class: "stock-buy" },
           input("buyQty", { type: "number", min: 1, max: 100_000, step: 1, placeholder: "주식 수", "aria-label": "살 주식 수", oninput: render }),
           h("button", { id: "buy-stock", class: "btn good", disabled: !validQty, onclick: () => send("buy", { qty }) }, "사기")),
           validQty && h("div", { class: "small" }, `매수 금액 ${won(cost)}${loan > 0 ? ` · 대출 ${won(loan)}` : ""}`),
           h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(Math.round(m.cash * 10_000) / Math.round(c.price * 10_000))).toLocaleString()}주`));
       } else {
+        const land = c.kind === "land";
+        const loan = land ? automaticLoanAmount(c.down, m.cash) : 0;
+        const label = land ? (loan > 0 ? `사기 (예상 자동 대출 ${won(loan)})` : "사기")
+          : `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`;
         A.push(h("div", { class: "row" },
-          h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),
-          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
+          h("button", { class: "btn good big", onclick: () => send("buy") }, label),
+          !land && h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
       }
       break;
     case "charity": {

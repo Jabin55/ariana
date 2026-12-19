@@ -1060,7 +1060,9 @@ class Room:
     # 차례 넘기기
     def _a_end_turn(self, p, a, is_host):
         allowed_phases = ("end", "dealDone", "market", "fastAction")
-        if self.phase == "deal" and self.card and self.card["type"] == "stock":
+        card = self.card or {}
+        if self.phase == "deal" and (card.get("type") == "stock"
+                                     or (card.get("type") == "asset" and card.get("kind") == "land")):
             allowed_phases += ("deal",)
         self._need_turn(p, *allowed_phases)
         if p["id"] in self.calc_checks:
