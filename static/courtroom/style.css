@@ -40,7 +40,7 @@ a{color:inherit}
 .hero{background:var(--robe);color:#fff;padding:28px 0 40px}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:36px;align-items:center}
 .hero h1{font-size:clamp(36px,6vw,54px);font-weight:700;letter-spacing:-.01em}
-.hero .lead{font-size:17px;opacity:.88;margin:14px 0 22px;max-width:34em}
+.hero .lead{font-size:17px;opacity:.88;margin:14px 0 22px}
 .bench{width:100%;height:auto;display:block}
 .roles{display:grid;gap:14px}
 .role{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center;text-align:left;background:#fff;color:#1c1219;border:0;border-radius:14px;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .15s}
@@ -65,7 +65,8 @@ a{color:inherit}
 .dhead{background:var(--robe);color:#fff;padding:26px 0}
 .dhead .wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:end;justify-content:space-between}
 .dhead h1{font-size:clamp(30px,5vw,44px)}
-.dhead p{opacity:.85;margin:8px 0 0;max-width:62ch}
+.dhead p{opacity:.85;margin:8px 0 0}
+.dhead .wrap>div:first-child{flex:1 1 480px}
 .back{background:none;border:0;color:#fff;opacity:.85;font:inherit;font-size:15px;padding:4px 0;margin-bottom:8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .back:hover{opacity:1}
 .card.kind h3{font-size:22px}
@@ -170,3 +171,6 @@ a{color:inherit}
   .top .score{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 본문 문구: 가로 폭을 끝까지 채우고 양쪽 정렬 */
+p,li,.t,.issue,.law,.fb,.hint,.note,.lead,.card .t,.side li,.steps span{text-align:justify;text-justify:inter-character}
