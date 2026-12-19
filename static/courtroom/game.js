@@ -28,16 +28,28 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const byMode = m => CASES.filter(c => c.mode === m);
 const getCase = id => CASES.find(c => c.id === id);
 // 헌법재판소 심판 종류: 사건번호의 부호(헌가·헌바·헌마·헌나·헌다·헌라)로 나눈다
-const KINDS = [
-  { k: "law", name: "위헌법률심판", codes: ["가"], desc: "재판 중인 법원이 그 재판에 적용할 법률이 헌법에 맞는지 헌법재판소에 묻습니다(위헌법률심판 제청). 사건번호 부호는 '헌가'입니다." },
-  { k: "impeach", name: "탄핵심판", codes: ["나"], desc: "국회가 소추한 대통령·장관·법관 등 고위 공직자를 파면할지 결정합니다. 사건번호 부호는 '헌나'입니다." },
-  { k: "party", name: "정당해산심판", codes: ["다"], desc: "정부가 청구하면, 정당의 목적이나 활동이 민주적 기본질서에 위배되는지 판단해 해산 여부를 결정합니다. 사건번호 부호는 '헌다'입니다." },
-  { k: "dispute", name: "권한쟁의심판", codes: ["라"], desc: "국가기관이나 지방자치단체끼리 권한이 누구에게 있는지, 권한을 침해했는지 다툴 때 판단합니다. 사건번호 부호는 '헌라'입니다." },
-  { k: "remedy", name: "헌법소원심판 (권리구제형)", codes: ["마"], desc: "공권력의 행사나 불행사로 기본권을 침해받은 국민이 직접 구제를 청구합니다(헌법재판소법 제68조 제1항). 사건번호 부호는 '헌마'입니다." },
-  { k: "review", name: "헌법소원심판 (위헌심사형)", codes: ["바"], desc: "재판 중 법률의 위헌 여부 심판 제청을 신청했지만 법원이 받아들이지 않았을 때, 당사자가 직접 법률의 위헌 여부를 묻습니다(헌법재판소법 제68조 제2항). 사건번호 부호는 '헌바'입니다." }
-];
-const kindOf = c => { const m = String(c.no).match(/헌(가|바|마|나|다|라)/); return m ? (KINDS.find(K => K.codes.includes(m[1])) || {}).k : null; };
-const inScope = c => c.mode === S.mode && (S.mode !== "cc" || !S.kind || kindOf(c) === S.kind);
+const KINDS = {
+  cc: [
+    { k: "law", name: "위헌법률심판", codes: ["헌가"], desc: "재판 중인 법원이 그 재판에 적용할 법률이 헌법에 맞는지 헌법재판소에 묻습니다(위헌법률심판 제청). 사건번호 부호는 '헌가'입니다." },
+    { k: "impeach", name: "탄핵심판", codes: ["헌나"], desc: "국회가 소추한 대통령·장관·법관 등 고위 공직자를 파면할지 결정합니다. 사건번호 부호는 '헌나'입니다." },
+    { k: "party", name: "정당해산심판", codes: ["헌다"], desc: "정부가 청구하면, 정당의 목적이나 활동이 민주적 기본질서에 위배되는지 판단해 해산 여부를 결정합니다. 사건번호 부호는 '헌다'입니다." },
+    { k: "dispute", name: "권한쟁의심판", codes: ["헌라"], desc: "국가기관이나 지방자치단체끼리 권한이 누구에게 있는지, 권한을 침해했는지 다툴 때 판단합니다. 사건번호 부호는 '헌라'입니다." },
+    { k: "remedy", name: "헌법소원심판 (권리구제형)", codes: ["헌마"], desc: "공권력의 행사나 불행사로 기본권을 침해받은 국민이 직접 구제를 청구합니다(헌법재판소법 제68조 제1항). 사건번호 부호는 '헌마'입니다." },
+    { k: "review", name: "헌법소원심판 (위헌심사형)", codes: ["헌바"], desc: "재판 중 법률의 위헌 여부 심판 제청을 신청했지만 법원이 받아들이지 않았을 때, 당사자가 직접 법률의 위헌 여부를 묻습니다(헌법재판소법 제68조 제2항). 사건번호 부호는 '헌바'입니다." }
+],
+  sc: [
+    { k: "civil", name: "민사", codes: ["다", "마"], desc: "개인이나 기업 사이의 재산·계약·손해배상 등의 다툼입니다. 손해를 입었다며 배상을 청구하거나, 계약대로 이행하라고 요구하는 사건이 여기에 속합니다." },
+    { k: "criminal", name: "형사", codes: ["도", "모"], desc: "검사가 기소한 피고인이 죄를 지었는지, 어떤 형벌을 내릴지 판단합니다. 증거를 어떻게 다룰지 같은 형사 절차도 여기서 다툽니다." },
+    { k: "family", name: "가사", codes: ["므", "스"], desc: "이혼, 친자관계, 재산분할, 가족관계등록부 정정 등 가족과 신분에 관한 사건입니다. 가정법원이 1심을 맡습니다." },
+    { k: "admin", name: "행정", codes: ["두", "무"], desc: "국민이 국가나 지방자치단체, 공공기관의 처분이 위법하다며 취소 등을 구하는 사건입니다. 행정법원이 1심을 맡습니다." },
+    { k: "juvenile", name: "소년보호", codes: [], desc: "죄를 짓거나 그럴 우려가 있는 19세 미만 소년에게 형벌 대신 보호처분을 할지 정합니다. 가정법원 소년부가 맡습니다." },
+    { k: "patent", name: "특허", codes: ["후"], desc: "특허·실용신안·디자인·상표의 등록과 효력을 둘러싼 다툼입니다. 특허심판원의 심결에 불복하면 특허법원을 거쳐 대법원으로 갑니다." },
+    { k: "election", name: "선거", codes: ["수", "우"], desc: "선거나 당선의 효력을 다투는 소송입니다. 대통령·국회의원 선거 소송은 대법원이 처음이자 마지막으로 재판합니다." }
+  ]
+};
+// 사건번호의 부호(헌가·다·도·므 등)로 심판·사건 종류를 나눈다
+const kindOf = c => { const m = String(c.no).match(c.mode === "cc" ? /(헌[가-힣])/ : /\d+([가-힣]+)\d/); return m ? (KINDS[c.mode].find(K => K.codes.includes(m[1])) || {}).k : null; };
+const inScope = c => c.mode === S.mode && (!S.kind || kindOf(c) === S.kind);
 
 function stats(m) {
   const list = byMode(m);
@@ -118,7 +130,7 @@ function viewHome() {
 
 function viewDocket() {
   const m = S.mode, M = MODES[m], s = stats(m);
-  const K = m === "cc" ? KINDS.find(x => x.k === S.kind) : null;
+  const K = KINDS[m].find(x => x.k === S.kind);
   const cards = byMode(m).filter(inScope).map((c, i) => {
     const r = saved.rec[c.id];
     const badge = r ? (r.hit ? `<span class="badge ok">결론 일치 · ${r.pts}점</span>` : `<span class="badge no">결론 불일치 · ${r.pts}점</span>`) : `<span class="badge">미심리</span>`;
@@ -130,7 +142,7 @@ function viewDocket() {
     </button>`;
   }).join("");
   return `<section class="dhead"><div class="wrap">
-      <div>${K ? `<button class="back" id="tokinds">← 심판 종류 고르기</button>` : ""}<h1>${K ? K.name : M.court + " 사건 목록"}</h1><p>${K ? esc(K.desc) : M.blurb}</p></div>
+      <div>${K ? `<button class="back" id="tokinds">← ${m === "cc" ? "심판" : "사건"} 종류 고르기</button>` : ""}<h1>${K ? (m === "sc" ? K.name + " 사건" : K.name) : M.court + " 사건 목록"}</h1><p>${K ? esc(K.desc) : M.blurb}</p></div>
       <div class="stats">
         <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
         <div><b>${s.hit}</b><span>결론 일치</span></div>
@@ -144,24 +156,29 @@ function viewDocket() {
 }
 
 function viewKinds() {
-  const s = stats("cc");
-  const cards = KINDS.map(K => {
-    const list = byMode("cc").filter(c => kindOf(c) === K.k);
-    if (!list.length) return "";
+  const m = S.mode, s = stats(m), cc = m === "cc";
+  const cards = KINDS[m].map(K => {
+    const list = byMode(m).filter(c => kindOf(c) === K.k);
     const done = list.filter(c => saved.rec[c.id]).length;
+    const code = K.codes.length ? `사건번호 ${K.codes.join("·")}` : "";
+    if (!list.length) return `<div class="card kind empty" aria-disabled="true">
+      <span class="n">${code}</span><h3>${K.name}</h3><span class="t">${esc(K.desc)}</span>
+      <span class="badge">아직 실린 사건이 없습니다</span></div>`;
     return `<button class="card kind" data-kind="${K.k}">
-      <span class="n">사건번호 ${K.codes.map(x => "헌" + x).join("·")}</span>
+      <span class="n">${code}</span>
       <h3>${K.name}</h3>
       <span class="t">${esc(K.desc)}</span>
       <span class="badge">${list.length}건${done ? ` · ${done}건 선고` : ""}</span>
     </button>`;
   }).join("");
   return `<section class="dhead"><div class="wrap">
-      <div><h1>어떤 심판을 맡을까요?</h1><p>헌법재판소는 심판 종류마다 청구하는 사람과 판단하는 내용이 다릅니다. 심판 종류를 고르면 그 사건 목록이 나옵니다.</p></div>
+      <div><h1>${cc ? "어떤 심판을 맡을까요?" : "어떤 사건을 맡을까요?"}</h1><p>${cc
+        ? "헌법재판소는 심판 종류마다 청구하는 사람과 판단하는 내용이 다릅니다. 심판 종류를 고르면 그 사건 목록이 나옵니다."
+        : "법원은 사건의 성격에 따라 재판 절차와 1심 법원이 다릅니다. 사건 종류를 고르면 대법원 전원합의체가 판단한 그 종류의 사건 목록이 나옵니다."}</p></div>
       <div class="stats">
         <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
         <div><b>${s.pts}</b><span>점수 (최대 ${s.max})</span></div>
-        <div><b>${rank("cc")}</b><span>현재 칭호</span></div>
+        <div><b>${rank(m)}</b><span>현재 칭호</span></div>
       </div>
     </div></section>
     <section class="wrap"><div class="docket">${cards}</div></section>`;
@@ -248,7 +265,7 @@ function shuffle(n) { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0;
 function openCase(id) {
   const c = getCase(id); if (!c) return;
   const rec = saved.rec[id];
-  S = { view: "case", mode: c.mode, kind: c.mode === "cc" ? kindOf(c) : null, id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
+  S = { view: "case", mode: c.mode, kind: kindOf(c), id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
     vorder: c.mode === "sc" ? shuffle(c.verdicts.length) : c.verdicts.map((_, i) => i) };
   render(true);
 }
@@ -274,7 +291,7 @@ function render(top) {
 
 app.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.mode) { S = { ...S, view: t.dataset.mode === "cc" ? "kinds" : "docket", mode: t.dataset.mode, kind: null }; render(true); }
+  if (t.dataset.mode) { S = { ...S, view: "kinds", mode: t.dataset.mode, kind: null }; render(true); }
   else if (t.dataset.kind) { S.kind = t.dataset.kind; S.view = "docket"; render(true); }
   else if (t.id === "tokinds") { S.view = "kinds"; render(true); }
   else if (t.dataset.case) openCase(t.dataset.case);
@@ -292,7 +309,7 @@ app.addEventListener("click", e => {
   }
 });
 $("#home").addEventListener("click", () => { S.view = "home"; render(true); });
-$("#list").addEventListener("click", () => { if (S.mode) { S.view = S.mode === "cc" && !S.kind ? "kinds" : "docket"; render(true); } });
+$("#list").addEventListener("click", () => { if (S.mode) { S.view = S.kind ? "docket" : "kinds"; render(true); } });
 
 function start(d) {
   if (d && d.view && (d.view !== "case" || (getCase(d.id) && d.vorder))) S = { ...S, ...d };

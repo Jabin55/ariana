@@ -69,6 +69,8 @@ a{color:inherit}
 .back{background:none;border:0;color:#fff;opacity:.85;font:inherit;font-size:15px;padding:4px 0;margin-bottom:8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .back:hover{opacity:1}
 .card.kind h3{font-size:22px}
+.card.empty{opacity:.55;cursor:default}
+.card.empty:hover{border-color:var(--line);transform:none}
 .stats{display:flex;gap:26px;flex-wrap:wrap}
 .stats div{display:grid}
 .stats b{font:700 30px var(--serif);line-height:1.1}
