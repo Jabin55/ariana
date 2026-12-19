@@ -71,8 +71,11 @@ a{color:inherit}
 .card.kind h3{font-size:22px}
 .kinds.k8{grid-template-columns:repeat(4,1fr)}
 .kinds.k6{grid-template-columns:repeat(3,1fr)}
+.kinds.k2{grid-template-columns:repeat(2,1fr)}
+.kinds.k2 .card{min-height:200px}
+.kinds.k2 h3{font-size:28px}
 @media (max-width:1000px){.kinds.k8,.kinds.k6{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:560px){.kinds.k8,.kinds.k6{grid-template-columns:1fr}}
+@media (max-width:560px){.kinds.k8,.kinds.k6,.kinds.k2{grid-template-columns:1fr}}
 .card.empty{opacity:.55;cursor:default}
 .card.empty:hover{border-color:var(--line);transform:none}
 .stats{display:flex;gap:26px;flex-wrap:wrap}

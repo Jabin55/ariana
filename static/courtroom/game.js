@@ -20,13 +20,18 @@ let saved = { rec: {} };
 try { saved = JSON.parse(localStorage.getItem(KEY)) || saved; } catch (e) {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
 
-let S = { view: "home", mode: null, kind: null, id: null, step: 0, maxStep: 0, v: null, r: null, order: null };
+let S = { view: "home", mode: null, form: null, kind: null, id: null, step: 0, maxStep: 0, v: null, r: null, order: null };
 
 const app = document.getElementById("app");
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const byMode = m => CASES.filter(c => c.mode === m);
 const getCase = id => CASES.find(c => c.id === id);
+// 대법원: 판결에 대한 상고(j)와 결정·명령에 대한 재항고(d)
+const FORMS = [
+  { f: "j", name: "판결", sub: "상고 사건", desc: "변론을 거쳐 소송의 결론(원고 승소·패소, 유죄·무죄 등)을 정하는 재판입니다. 판결에 불복하면 항소, 다시 상고해 대법원에 옵니다." },
+  { f: "d", name: "결정·명령", sub: "재항고 사건", desc: "절차 문제나 신청(가압류, 성별 정정, 보호처분, 회생·파산 등)에 대해 법원이 내리는 재판입니다. 불복하면 항고, 다시 재항고해 대법원에 옵니다." }
+];
 // 헌법재판소 심판 종류: 사건번호의 부호(헌가·헌바·헌마·헌나·헌다·헌라)로 나눈다
 const KINDS = {
   cc: [
@@ -38,17 +43,24 @@ const KINDS = {
     { k: "review", name: "헌법소원심판 (위헌심사형)", codes: ["헌바"], desc: "재판 중 법률의 위헌 여부 심판 제청을 신청했지만 법원이 받아들이지 않았을 때, 당사자가 직접 법률의 위헌 여부를 묻습니다(헌법재판소법 제68조 제2항). 사건번호 부호는 '헌바'입니다." }
 ],
   sc: [
-    { k: "civil", name: "민사", codes: ["다"], desc: "개인이나 기업 사이의 재산·계약·손해배상 등의 다툼입니다. 손해를 입었다며 배상을 청구하거나, 계약대로 이행하라고 요구하는 사건이 여기에 속합니다." },
-    { k: "criminal", name: "형사", codes: ["도"], desc: "검사가 기소한 피고인이 죄를 지었는지, 어떤 형벌을 내릴지 판단합니다. 증거를 어떻게 다룰지 같은 형사 절차도 여기서 다툽니다." },
-    { k: "family", name: "가사", codes: ["므"], desc: "이혼, 친자관계, 재산분할 등 가족과 신분에 관한 소송입니다. 가정법원이 1심을 맡습니다." },
-    { k: "admin", name: "행정", codes: ["두"], desc: "국민이 국가나 지방자치단체, 공공기관의 처분이 위법하다며 취소 등을 구하는 사건입니다. 행정법원이 1심을 맡습니다." },
-    { k: "patent", name: "특허", codes: ["후"], desc: "특허·실용신안·디자인·상표의 등록과 효력을 둘러싼 다툼입니다. 특허심판원의 심결에 불복하면 특허법원을 거쳐 대법원으로 갑니다." },
-    { k: "election", name: "선거", codes: ["수", "우"], desc: "선거나 당선의 효력을 다투는 소송입니다. 대통령·국회의원 선거 소송은 대법원이 처음이자 마지막으로 재판합니다." }
+    { k: "civil", form: "j", name: "민사", codes: ["다"], desc: "개인이나 기업 사이의 재산·계약·손해배상 등의 다툼입니다. 손해를 입었다며 배상을 청구하거나, 계약대로 이행하라고 요구하는 사건이 여기에 속합니다." },
+    { k: "criminal", form: "j", name: "형사", codes: ["도"], desc: "검사가 기소한 피고인이 죄를 지었는지, 어떤 형벌을 내릴지 판단합니다. 증거를 어떻게 다룰지 같은 형사 절차도 여기서 다툽니다." },
+    { k: "family", form: "j", name: "가사", codes: ["므"], desc: "이혼, 친자관계, 재산분할 등 가족과 신분에 관한 소송입니다. 가정법원이 1심을 맡습니다." },
+    { k: "admin", form: "j", name: "행정", codes: ["두"], desc: "국민이 국가나 지방자치단체, 공공기관의 처분이 위법하다며 취소 등을 구하는 사건입니다. 행정법원이 1심을 맡습니다." },
+    { k: "patent", form: "j", name: "특허", codes: ["후"], desc: "특허·실용신안·디자인·상표의 등록과 효력을 둘러싼 다툼입니다. 특허심판원의 심결에 불복하면 특허법원을 거쳐 대법원으로 갑니다." },
+    { k: "election", form: "j", name: "선거", codes: ["수", "우"], desc: "선거나 당선의 효력을 다투는 소송입니다. 대통령·국회의원 선거 소송은 대법원이 처음이자 마지막으로 재판합니다." },
+    { k: "civil-d", form: "d", name: "민사", codes: ["마"], desc: "가압류·가처분, 강제집행, 소송 절차 등에 관한 법원의 결정·명령에 불복한 사건입니다. 민사 판결에 대한 상고(다)와 부호가 다릅니다." },
+    { k: "criminal-d", form: "d", name: "형사", codes: ["모"], desc: "구속, 압수·수색, 재심 청구 등 형사 절차에서 법원이 내린 결정에 불복한 사건입니다." },
+    { k: "family-d", form: "d", name: "가사", codes: ["스"], desc: "가족관계등록부 정정, 성·본 변경, 후견, 친권 등에 관해 가정법원이 내린 결정에 불복한 사건입니다." },
+    { k: "admin-d", form: "d", name: "행정", codes: ["무"], desc: "행정처분의 집행정지 신청 등에 관해 법원이 내린 결정에 불복한 사건입니다." },
+    { k: "protect-d", form: "d", name: "보호 (소년·가정·아동)", codes: [], desc: "죄를 지은 소년, 가정폭력·아동학대 행위자에게 형벌 대신 보호처분을 내리는 사건입니다. 소년법 등에 따르며 가사사건과는 근거 법률이 다릅니다." },
+    { k: "insolvency-d", form: "d", name: "도산 (회생·파산)", codes: [], desc: "빚을 갚기 어려운 개인이나 기업의 회생·파산·면책에 관한 결정에 불복한 사건입니다." }
   ]
 };
 // 사건번호의 부호(헌가·다·도·므 등)로 심판·사건 종류를 나눈다
 const kindOf = c => { const m = String(c.no).match(c.mode === "cc" ? /(헌[가-힣])/ : /\d+([가-힣]+)\d/); return m ? (KINDS[c.mode].find(K => K.codes.includes(m[1])) || {}).k : null; };
-const inScope = c => c.mode === S.mode && (!S.kind || kindOf(c) === S.kind);
+const kindObj = c => KINDS[c.mode].find(K => K.k === kindOf(c)) || {};
+const inScope = c => c.mode === S.mode && (S.kind ? kindOf(c) === S.kind : !S.form || kindObj(c).form === S.form);
 
 function stats(m) {
   const list = byMode(m);
@@ -141,7 +153,7 @@ function viewDocket() {
     </button>`;
   }).join("");
   return `<section class="dhead"><div class="wrap">
-      <div>${K ? `<button class="back" id="tokinds">← ${m === "cc" ? "심판" : "사건"} 종류 고르기</button>` : ""}<h1>${K ? (m === "sc" ? K.name + " 사건" : K.name) : M.court + " 사건 목록"}</h1><p>${K ? esc(K.desc) : M.blurb}</p></div>
+      <div>${K ? `<button class="back" id="tokinds">← ${m === "cc" ? "심판" : "사건"} 종류 고르기</button>` : ""}<h1>${K ? (m === "sc" ? K.name + (K.form === "d" ? " 재항고 사건" : " 상고 사건") : K.name) : M.court + " 사건 목록"}</h1><p>${K ? esc(K.desc) : M.blurb}</p></div>
       <div class="stats">
         <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
         <div><b>${s.hit}</b><span>결론 일치</span></div>
@@ -156,7 +168,9 @@ function viewDocket() {
 
 function viewKinds() {
   const m = S.mode, s = stats(m), cc = m === "cc";
-  const cards = KINDS[m].map(K => {
+  const F = cc ? null : FORMS.find(x => x.f === S.form);
+  const kinds = KINDS[m].filter(K => cc || K.form === S.form);
+  const cards = kinds.map(K => {
     const list = byMode(m).filter(c => kindOf(c) === K.k);
     const done = list.filter(c => saved.rec[c.id]).length;
     const code = K.codes.length ? `사건번호 ${K.codes.join("·")}` : "";
@@ -171,16 +185,39 @@ function viewKinds() {
     </button>`;
   }).join("");
   return `<section class="dhead"><div class="wrap">
-      <div><h1>${cc ? "어떤 심판을 맡을까요?" : "어떤 사건을 맡을까요?"}</h1><p>${cc
+      <div>${F ? `<button class="back" id="toforms">← 판결·결정 고르기</button>` : ""}<h1>${cc ? "어떤 심판을 맡을까요?" : F.name + " — 어떤 사건을 맡을까요?"}</h1><p>${cc
         ? "헌법재판소는 심판 종류마다 청구하는 사람과 판단하는 내용이 다릅니다. 심판 종류를 고르면 그 사건 목록이 나옵니다."
-        : "법원은 사건의 성격에 따라 재판 절차와 1심 법원이 다릅니다. 사건 종류를 고르면 대법원 전원합의체가 판결에 대한 상고를 판단한 그 종류의 사건 목록이 나옵니다."}</p></div>
+        : `${F.desc} 사건 종류를 고르면 대법원 전원합의체가 판단한 그 종류의 ${F.sub} 목록이 나옵니다.`}</p></div>
       <div class="stats">
         <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
         <div><b>${s.pts}</b><span>점수 (최대 ${s.max})</span></div>
         <div><b>${rank(m)}</b><span>현재 칭호</span></div>
       </div>
     </div></section>
-    <section class="wrap"><div class="docket kinds k${KINDS[m].length}">${cards}</div></section>`;
+    <section class="wrap"><div class="docket kinds k${kinds.length}">${cards}</div></section>`;
+}
+
+function viewForms() {
+  const s = stats("sc");
+  const cards = FORMS.map(F => {
+    const list = byMode("sc").filter(c => kindObj(c).form === F.f);
+    const done = list.filter(c => saved.rec[c.id]).length;
+    return `<button class="card kind" data-form="${F.f}">
+      <span class="n">${F.sub}</span>
+      <h3>${F.name}</h3>
+      <span class="t">${esc(F.desc)}</span>
+      <span class="badge">${list.length}건${done ? ` · ${done}건 선고` : ""}</span>
+    </button>`;
+  }).join("");
+  return `<section class="dhead"><div class="wrap">
+      <div><h1>판결인가, 결정인가?</h1><p>법원의 재판은 형식에 따라 판결과 결정·명령으로 나뉘고, 대법원에 올라오는 길(상고·재항고)도 다릅니다. 먼저 재판의 형식을 고르세요.</p></div>
+      <div class="stats">
+        <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
+        <div><b>${s.pts}</b><span>점수 (최대 ${s.max})</span></div>
+        <div><b>${rank("sc")}</b><span>현재 칭호</span></div>
+      </div>
+    </div></section>
+    <section class="wrap"><div class="docket kinds k2">${cards}</div></section>`;
 }
 
 function tabs() {
@@ -264,7 +301,7 @@ function shuffle(n) { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0;
 function openCase(id) {
   const c = getCase(id); if (!c) return;
   const rec = saved.rec[id];
-  S = { view: "case", mode: c.mode, kind: kindOf(c), id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
+  S = { view: "case", mode: c.mode, kind: kindOf(c), form: kindObj(c).form || null, id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
     vorder: c.mode === "sc" ? shuffle(c.verdicts.length) : c.verdicts.map((_, i) => i) };
   render(true);
 }
@@ -279,7 +316,7 @@ function decide() {
 
 function render(top) {
   const v = S.view;
-  app.innerHTML = v === "home" ? viewHome() : v === "kinds" ? viewKinds() : v === "docket" ? viewDocket() : viewCase();
+  app.innerHTML = v === "home" ? viewHome() : v === "forms" ? viewForms() : v === "kinds" ? viewKinds() : v === "docket" ? viewDocket() : viewCase();
   $("#list").hidden = v === "home";
   const sc = S.mode ? stats(S.mode) : null;
   $("#score").textContent = sc && v !== "home" ? `${MODES[S.mode].name} · ${sc.pts}점 · ${rank(S.mode)}` : "";
@@ -290,9 +327,11 @@ function render(top) {
 
 app.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.mode) { S = { ...S, view: "kinds", mode: t.dataset.mode, kind: null }; render(true); }
+  if (t.dataset.mode) { S = { ...S, view: t.dataset.mode === "sc" ? "forms" : "kinds", mode: t.dataset.mode, form: null, kind: null }; render(true); }
   else if (t.dataset.kind) { S.kind = t.dataset.kind; S.view = "docket"; render(true); }
-  else if (t.id === "tokinds") { S.view = "kinds"; render(true); }
+  else if (t.dataset.form) { S.form = t.dataset.form; S.kind = null; S.view = "kinds"; render(true); }
+  else if (t.id === "tokinds") { S.kind = null; S.view = "kinds"; render(true); }
+  else if (t.id === "toforms") { S.form = null; S.kind = null; S.view = "forms"; render(true); }
   else if (t.dataset.case) openCase(t.dataset.case);
   else if (t.dataset.step !== undefined) { S.step = +t.dataset.step; render(true); }
   else if (t.dataset.go !== undefined) { S.step = +t.dataset.go; S.maxStep = Math.max(S.maxStep, S.step); render(true); }
@@ -308,7 +347,7 @@ app.addEventListener("click", e => {
   }
 });
 $("#home").addEventListener("click", () => { S.view = "home"; render(true); });
-$("#list").addEventListener("click", () => { if (S.mode) { S.view = S.kind ? "docket" : "kinds"; render(true); } });
+$("#list").addEventListener("click", () => { if (S.mode) { S.view = S.kind ? "docket" : S.mode === "sc" && !S.form ? "forms" : "kinds"; render(true); } });
 
 function start(d) {
   if (d && d.view && (d.view !== "case" || (getCase(d.id) && d.vorder))) S = { ...S, ...d };
