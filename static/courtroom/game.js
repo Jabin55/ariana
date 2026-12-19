@@ -20,13 +20,23 @@ let saved = { rec: {} };
 try { saved = JSON.parse(localStorage.getItem(KEY)) || saved; } catch (e) {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
 
-let S = { view: "home", mode: null, id: null, step: 0, maxStep: 0, v: null, r: null, order: null };
+let S = { view: "home", mode: null, kind: null, id: null, step: 0, maxStep: 0, v: null, r: null, order: null };
 
 const app = document.getElementById("app");
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const byMode = m => CASES.filter(c => c.mode === m);
 const getCase = id => CASES.find(c => c.id === id);
+// 헌법재판소 심판 종류: 사건번호의 부호(헌가·헌바·헌마·헌나·헌다·헌라)로 나눈다
+const KINDS = [
+  { k: "law", name: "위헌법률심판", codes: ["가"], desc: "재판 중인 법원이 그 재판에 적용할 법률이 헌법에 맞는지 헌법재판소에 묻습니다(위헌법률심판 제청). 사건번호 부호는 '헌가'입니다." },
+  { k: "petition", name: "헌법소원심판", codes: ["마", "바"], desc: "공권력 때문에 기본권을 침해받은 국민이 직접 청구합니다(헌마). 법원이 위헌 제청 신청을 받아들이지 않았을 때 당사자가 직접 청구하기도 합니다(헌바)." },
+  { k: "impeach", name: "탄핵심판", codes: ["나"], desc: "국회가 소추한 대통령·장관·법관 등 고위 공직자를 파면할지 결정합니다. 사건번호 부호는 '헌나'입니다." },
+  { k: "party", name: "정당해산심판", codes: ["다"], desc: "정부가 청구하면, 정당의 목적이나 활동이 민주적 기본질서에 위배되는지 판단해 해산 여부를 결정합니다. 사건번호 부호는 '헌다'입니다." },
+  { k: "dispute", name: "권한쟁의심판", codes: ["라"], desc: "국가기관이나 지방자치단체끼리 권한이 누구에게 있는지, 권한을 침해했는지 다툴 때 판단합니다. 사건번호 부호는 '헌라'입니다." }
+];
+const kindOf = c => { const m = String(c.no).match(/헌(가|바|마|나|다|라)/); return m ? (KINDS.find(K => K.codes.includes(m[1])) || {}).k : null; };
+const inScope = c => c.mode === S.mode && (S.mode !== "cc" || !S.kind || kindOf(c) === S.kind);
 
 function stats(m) {
   const list = byMode(m);
@@ -107,7 +117,8 @@ function viewHome() {
 
 function viewDocket() {
   const m = S.mode, M = MODES[m], s = stats(m);
-  const cards = byMode(m).map((c, i) => {
+  const K = m === "cc" ? KINDS.find(x => x.k === S.kind) : null;
+  const cards = byMode(m).filter(inScope).map((c, i) => {
     const r = saved.rec[c.id];
     const badge = r ? (r.hit ? `<span class="badge ok">결론 일치 · ${r.pts}점</span>` : `<span class="badge no">결론 불일치 · ${r.pts}점</span>`) : `<span class="badge">미심리</span>`;
     return `<button class="card" data-case="${c.id}">
@@ -118,7 +129,7 @@ function viewDocket() {
     </button>`;
   }).join("");
   return `<section class="dhead"><div class="wrap">
-      <div><h1>${M.court} 사건 목록</h1><p>${M.blurb}</p></div>
+      <div>${K ? `<button class="back" id="tokinds">← 심판 종류 고르기</button>` : ""}<h1>${K ? K.name : M.court + " 사건 목록"}</h1><p>${K ? esc(K.desc) : M.blurb}</p></div>
       <div class="stats">
         <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
         <div><b>${s.hit}</b><span>결론 일치</span></div>
@@ -127,8 +138,32 @@ function viewDocket() {
       </div>
     </div></section>
     <section class="wrap"><div class="docket">${cards}</div>
-    ${s.done ? `<p class="hint" style="margin:-20px 0 30px"><button class="btn alt" id="reset">${M.court} 기록 지우기</button></p>` : ""}
+    ${byMode(m).filter(inScope).some(c => saved.rec[c.id]) ? `<p class="hint" style="margin:-20px 0 30px"><button class="btn alt" id="reset">${K ? K.name : M.court} 기록 지우기</button></p>` : ""}
     </section>`;
+}
+
+function viewKinds() {
+  const s = stats("cc");
+  const cards = KINDS.map(K => {
+    const list = byMode("cc").filter(c => kindOf(c) === K.k);
+    if (!list.length) return "";
+    const done = list.filter(c => saved.rec[c.id]).length;
+    return `<button class="card kind" data-kind="${K.k}">
+      <span class="n">사건번호 ${K.codes.map(x => "헌" + x).join("·")}</span>
+      <h3>${K.name}</h3>
+      <span class="t">${esc(K.desc)}</span>
+      <span class="badge">${list.length}건${done ? ` · ${done}건 선고` : ""}</span>
+    </button>`;
+  }).join("");
+  return `<section class="dhead"><div class="wrap">
+      <div><h1>어떤 심판을 맡을까요?</h1><p>헌법재판소는 심판 종류마다 청구하는 사람과 판단하는 내용이 다릅니다. 심판 종류를 고르면 그 사건 목록이 나옵니다.</p></div>
+      <div class="stats">
+        <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
+        <div><b>${s.pts}</b><span>점수 (최대 ${s.max})</span></div>
+        <div><b>${rank("cc")}</b><span>현재 칭호</span></div>
+      </div>
+    </div></section>
+    <section class="wrap"><div class="docket">${cards}</div></section>`;
 }
 
 function tabs() {
@@ -199,7 +234,7 @@ function stepVerdict(c) {
     <p class="meta">${esc(MODES[c.mode].court)} ${esc(c.date)} ${esc(c.no)} · 수업용 요약입니다. 원문은 <a href="https://www.law.go.kr" target="_blank" rel="noopener">국가법령정보센터</a>에서 사건번호로 검색하세요.</p>
     <div class="next"><button class="btn alt" id="again">다시 심리하기</button><button class="btn alt" id="tolist">사건 목록</button>${nextCase(c) ? `<button class="btn" id="nextcase">다음 사건</button>` : ""}</div>`;
 }
-const nextCase = c => { const l = byMode(c.mode); const i = l.indexOf(c); return l.slice(i + 1).find(x => !saved.rec[x.id]) || l.find(x => !saved.rec[x.id] && x !== c) || null; };
+const nextCase = c => { const l = byMode(c.mode).filter(inScope); const i = l.indexOf(c); return l.slice(i + 1).find(x => !saved.rec[x.id]) || l.find(x => !saved.rec[x.id] && x !== c) || null; };
 
 function viewCase() {
   const c = getCase(S.id);
@@ -212,7 +247,7 @@ function shuffle(n) { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0;
 function openCase(id) {
   const c = getCase(id); if (!c) return;
   const rec = saved.rec[id];
-  S = { view: "case", mode: c.mode, id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
+  S = { view: "case", mode: c.mode, kind: c.mode === "cc" ? kindOf(c) : null, id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
     vorder: c.mode === "sc" ? shuffle(c.verdicts.length) : c.verdicts.map((_, i) => i) };
   render(true);
 }
@@ -227,7 +262,7 @@ function decide() {
 
 function render(top) {
   const v = S.view;
-  app.innerHTML = v === "home" ? viewHome() : v === "docket" ? viewDocket() : viewCase();
+  app.innerHTML = v === "home" ? viewHome() : v === "kinds" ? viewKinds() : v === "docket" ? viewDocket() : viewCase();
   $("#list").hidden = v === "home";
   const sc = S.mode ? stats(S.mode) : null;
   $("#score").textContent = sc && v !== "home" ? `${MODES[S.mode].name} · ${sc.pts}점 · ${rank(S.mode)}` : "";
@@ -238,7 +273,9 @@ function render(top) {
 
 app.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.mode) { S = { ...S, view: "docket", mode: t.dataset.mode }; render(true); }
+  if (t.dataset.mode) { S = { ...S, view: t.dataset.mode === "cc" ? "kinds" : "docket", mode: t.dataset.mode, kind: null }; render(true); }
+  else if (t.dataset.kind) { S.kind = t.dataset.kind; S.view = "docket"; render(true); }
+  else if (t.id === "tokinds") { S.view = "kinds"; render(true); }
   else if (t.dataset.case) openCase(t.dataset.case);
   else if (t.dataset.step !== undefined) { S.step = +t.dataset.step; render(true); }
   else if (t.dataset.go !== undefined) { S.step = +t.dataset.go; S.maxStep = Math.max(S.maxStep, S.step); render(true); }
@@ -249,12 +286,12 @@ app.addEventListener("click", e => {
   else if (t.id === "tolist") { S.view = "docket"; render(true); }
   else if (t.id === "nextcase") { const n = nextCase(getCase(S.id)); if (n) openCase(n.id); }
   else if (t.id === "reset") {
-    if (t.dataset.sure) { byMode(S.mode).forEach(c => delete saved.rec[c.id]); persist(); render(); }
+    if (t.dataset.sure) { byMode(S.mode).filter(inScope).forEach(c => delete saved.rec[c.id]); persist(); render(); }
     else { t.dataset.sure = "1"; t.textContent = "정말 지울까요? 한 번 더 누르세요"; }
   }
 });
 $("#home").addEventListener("click", () => { S.view = "home"; render(true); });
-$("#list").addEventListener("click", () => { if (S.mode) { S.view = "docket"; render(true); } });
+$("#list").addEventListener("click", () => { if (S.mode) { S.view = S.mode === "cc" && !S.kind ? "kinds" : "docket"; render(true); } });
 
 function start(d) {
   if (d && d.view && (d.view !== "case" || (getCase(d.id) && d.vorder))) S = { ...S, ...d };

@@ -65,7 +65,10 @@ a{color:inherit}
 .dhead{background:var(--robe);color:#fff;padding:26px 0}
 .dhead .wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:end;justify-content:space-between}
 .dhead h1{font-size:clamp(30px,5vw,44px)}
-.dhead p{opacity:.85;margin:8px 0 0}
+.dhead p{opacity:.85;margin:8px 0 0;max-width:62ch}
+.back{background:none;border:0;color:#fff;opacity:.85;font:inherit;font-size:15px;padding:4px 0;margin-bottom:8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.back:hover{opacity:1}
+.card.kind h3{font-size:22px}
 .stats{display:flex;gap:26px;flex-wrap:wrap}
 .stats div{display:grid}
 .stats b{font:700 30px var(--serif);line-height:1.1}
