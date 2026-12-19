@@ -28,7 +28,8 @@ a{color:inherit}
 .top{position:sticky;top:0;z-index:5;background:var(--robe);color:#fff}
 .top .in{max-width:1240px;margin:auto;padding:10px 20px;display:flex;align-items:center;gap:14px}
 .brand{background:none;border:0;padding:6px 0;display:flex;align-items:center;gap:10px;font:700 19px var(--serif);color:#fff}
-.brand svg{width:26px;height:26px}
+.brand img{width:30px;height:30px;display:block}
+.hero h1 .mark{width:clamp(48px,7vw,68px);height:auto;vertical-align:-.12em;margin-right:.22em}
 .top .sp{flex:1}
 .top .score{font-size:14px;opacity:.9;white-space:nowrap}
 .ghost{background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:8px;padding:8px 14px;min-height:40px;font-size:14px}

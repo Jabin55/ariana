@@ -2,7 +2,7 @@
 const CASES = window.CASES || [];
 const MODES = {
   sc: { name: "판사", court: "대법원", full: "대법원 전원합의체", seats: 13, who: "대법관",
-        blurb: "대법원 전원합의체 사건의 주심이 되어 하급심 판결을 확정할지 뒤집을지 결정합니다." },
+        blurb: "대법원 사건의 주심이 되어 하급심 판결을 확정할지 뒤집을지 결정합니다." },
   cc: { name: "헌법재판관", court: "헌법재판소", full: "헌법재판소 전원재판부", seats: 9, who: "재판관",
         blurb: "법률이 헌법에 맞는지, 대통령을 파면할지 — 헌법의 마지막 판단을 내립니다." }
 };
@@ -53,12 +53,12 @@ const KINDS = {
     { k: "criminal-d", form: "d", name: "형사", codes: ["모"], desc: "구속, 압수·수색, 재심 청구 등 형사 절차에서 법원이 내린 결정에 불복한 사건입니다." },
     { k: "family-d", form: "d", name: "가사", codes: ["스"], desc: "가족관계등록부 정정, 성·본 변경, 후견, 친권 등에 관해 가정법원이 내린 결정에 불복한 사건입니다." },
     { k: "admin-d", form: "d", name: "행정", codes: ["무"], desc: "행정처분의 집행정지 신청 등에 관해 법원이 내린 결정에 불복한 사건입니다." },
-    { k: "protect-d", form: "d", name: "보호 (소년·가정·아동)", codes: [], desc: "죄를 지은 소년, 가정폭력·아동학대 행위자에게 형벌 대신 보호처분을 내리는 사건입니다. 소년법 등에 따르며 가사사건과는 근거 법률이 다릅니다." },
+    { k: "protect-d", form: "d", name: "보호 (소년·가정·아동)", codes: ["트"], desc: "죄를 지은 소년, 가정폭력·아동학대 행위자에게 형벌 대신 보호처분을 내리는 사건입니다. 소년법 등에 따르며 가사사건과는 근거 법률이 다릅니다." },
     { k: "insolvency-d", form: "d", name: "도산 (회생·파산)", codes: [], desc: "빚을 갚기 어려운 개인이나 기업의 회생·파산·면책에 관한 결정에 불복한 사건입니다." }
   ]
 };
 // 사건번호의 부호(헌가·다·도·므 등)로 심판·사건 종류를 나눈다
-const kindOf = c => { const m = String(c.no).match(c.mode === "cc" ? /(헌[가-힣])/ : /\d+([가-힣]+)\d/); return m ? (KINDS[c.mode].find(K => K.codes.includes(m[1])) || {}).k : null; };
+const kindOf = c => { if (c.cat) return c.cat; const m = String(c.no).match(c.mode === "cc" ? /(헌[가-힣])/ : /\d+([가-힣]+)\d/); return m ? (KINDS[c.mode].find(K => K.codes.includes(m[1])) || {}).k : null; };
 const kindObj = c => KINDS[c.mode].find(K => K.k === kindOf(c)) || {};
 const inScope = c => c.mode === S.mode && (S.kind ? kindOf(c) === S.kind : !S.form || kindObj(c).form === S.form);
 
@@ -114,13 +114,13 @@ function viewHome() {
     return `<button class="role" data-mode="${m}">
       <span class="ic">${ICON[m]}</span>
       <b>${M.name}로 앉기</b>
-      <small>${M.full} · 실제 사건 ${s.total}건${s.done ? ` · ${s.done}건 선고 완료` : ""}</small>
+      <small>${m === "sc" ? "대법원 전원합의체·소부" : M.full} · 실제 사건 ${s.total}건${s.done ? ` · ${s.done}건 선고 완료` : ""}</small>
       <div class="bar" aria-hidden="true"><i style="width:${s.total ? s.done / s.total * 100 : 0}%"></i></div>
     </button>`;
   }).join("");
   return `<section class="hero"><div class="wrap">
       <div>
-        <h1>법대에 앉다</h1>
+        <h1><img class="mark" src="logo.svg" alt="">법대에 앉다</h1>
         <p class="lead">실제 대법원 판결과 헌법재판소 결정 ${CASES.length}건. 사건 기록을 읽고, 양측의 변론을 듣고, 당신의 결론을 선고하세요. 그다음 실제 법정이 어떻게 판단했는지 확인합니다.</p>
         <div class="roles">${roles}</div>
       </div>
@@ -187,7 +187,7 @@ function viewKinds() {
   return `<section class="dhead"><div class="wrap">
       <div>${F ? `<button class="back" id="toforms">← 판결·결정 고르기</button>` : ""}<h1>${cc ? "어떤 심판을 맡을까요?" : F.name + " — 어떤 사건을 맡을까요?"}</h1><p>${cc
         ? "헌법재판소는 심판 종류마다 청구하는 사람과 판단하는 내용이 다릅니다. 심판 종류를 고르면 그 사건 목록이 나옵니다."
-        : `${F.desc} 사건 종류를 고르면 대법원 전원합의체가 판단한 그 종류의 ${F.sub} 목록이 나옵니다.`}</p></div>
+        : `${F.desc} 사건 종류를 고르면 대법원이 판단한 그 종류의 ${F.sub} 목록이 나옵니다.`}</p></div>
       <div class="stats">
         <div><b>${s.done}/${s.total}</b><span>선고한 사건</span></div>
         <div><b>${s.pts}</b><span>점수 (최대 ${s.max})</span></div>
@@ -243,7 +243,7 @@ function stepDeliberate(c) {
   const note = { ...TERMS, ...(c.verdictNote || {}) };
   const opts = S.vorder.map(i => c.verdicts[i]).map(v => `<button class="opt" data-v="${esc(v)}" aria-pressed="${S.v === v}">${esc(v)}${note[v] ? `<small>${esc(note[v])}</small>` : ""}</button>`).join("");
   const rs = S.order.map(i => `<button class="r" data-r="${i}" aria-pressed="${S.r === i}">${esc(c.reasons[i].t)}</button>`).join("");
-  return `<span class="kind">평의 · ${esc(MODES[c.mode].full)}</span>
+  return `<span class="kind">평의 · ${esc(c.bench || MODES[c.mode].full)}</span>
     <p class="q">${esc(c.question)}</p>
     <h2>1. 결론(주문)</h2><div class="opts">${opts}</div>
     <h2>2. 핵심 이유</h2><div class="rs">${rs}</div>
@@ -273,7 +273,7 @@ function stepVerdict(c) {
     off: ["법리상 맞지 않는 이유입니다", pick.why || ""] }[pick.type];
   return `<div class="verdict">
       <div class="seal${rec.hit ? "" : " miss"}">${rec.hit ? "일치" : "불일치"}<small>${rec.pts}점</small></div>
-      <div><span class="kind">${esc(MODES[c.mode].court)} ${esc(c.date)} 선고 · ${esc(c.no)}</span>
+      <div><span class="kind">${esc(MODES[c.mode].court)} ${esc(c.date)} ${kindObj(c).form === "d" ? "결정" : "선고"} · ${esc(c.no)}</span>
         <h1>${esc(c.title)}</h1></div>
     </div>
     <div class="order"><span>주문 (요지)</span>${esc(R.order)}</div>
@@ -282,7 +282,7 @@ function stepVerdict(c) {
     <div class="fb ${pick.type}"><b>내가 고른 이유 — ${lab[0]}</b>${esc(lab[1])}</div>
     <div class="op">
       <div><h3>다수(법정)의견</h3><p>${esc(R.majority)}</p></div>
-      <div><h3>반대·소수 측</h3><p>${esc(R.dissent)}</p></div>
+      <div><h3>반대·소수 측</h3><p>${esc(R.dissent || "반대의견 없이 관여 " + MODES[c.mode].who + " 전원의 의견이 일치했다.")}</p></div>
     </div>
     <h2>이 판단의 의미</h2><p>${esc(R.meaning)}</p>
     <p class="meta">${esc(MODES[c.mode].court)} ${esc(c.date)} ${esc(c.no)} · 수업용 요약입니다. 원문은 <a href="https://www.law.go.kr" target="_blank" rel="noopener">국가법령정보센터</a>에서 사건번호로 검색하세요.</p>

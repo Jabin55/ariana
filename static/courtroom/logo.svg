@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="법대에 앉다">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#d0312d"/>
+  <rect x="6.5" y="6.5" width="51" height="51" rx="10" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="1.5"/>
+  <rect x="24" y="12" width="16" height="23" rx="7" fill="#fff"/>
+  <rect x="12" y="33" width="40" height="7" rx="2" fill="#fff"/>
+  <rect x="17" y="40" width="30" height="12" fill="#fff" fill-opacity=".62"/>
+  <path d="M17 46h30" stroke="#d0312d" stroke-opacity=".45" stroke-width="1.5"/>
+</svg>
