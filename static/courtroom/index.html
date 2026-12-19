@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>법대에 앉다</title>
+<meta name="claude:search" content="실제 대법원 판례와 헌법재판소 결정례를 바탕으로 판사나 헌법재판관이 되어 보는 법정 체험 게임입니다. 사건 기록과 양측 주장을 읽고 결론과 이유를 고르면, 실제 선고 결과와 다수·반대의견, 재판관 의견 분포를 보여 줍니다. 흑자주색 법복과 붉은 인주 도장을 모티프로 한 재판 시뮬레이션, 법과 사회 수업용 판례 퀴즈입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <button class="brand" id="home" aria-label="처음 화면으로">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="#d0312d" stroke-width="3"/><path d="M10 13h12M16 9v14M11 19h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      법대에 앉다
+    </button>
+    <span class="sp"></span>
+    <span class="score" id="score"></span>
+    <button class="ghost" id="list" hidden>사건 목록</button>
+  </div>
+</header>
+<main id="app"><p class="wrap" style="padding:40px 20px">불러오는 중…</p></main>
+<script src="cases.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
