@@ -288,8 +288,21 @@ function stepVerdict(c) {
       <div><h3>반대·소수 측</h3><p>${esc(R.dissent || "반대의견 없이 관여 " + MODES[c.mode].who + " 전원의 의견이 일치했다.")}</p></div>
     </div>
     <h2>이 판단의 의미</h2><p>${esc(R.meaning)}</p>
-    <p class="meta">${esc(MODES[c.mode].court)} ${esc(c.date)} ${esc(c.no)} · 수업용 요약입니다. 원문은 <a href="https://www.law.go.kr" target="_blank" rel="noopener">국가법령정보센터</a>에서 사건번호로 검색하세요.</p>
+    <p class="meta">${sourceHTML(c)}</p>
     <div class="next"><button class="btn alt" id="again">다시 심리하기</button><button class="btn alt" id="tolist">사건 목록</button>${nextCase(c) ? `<button class="btn" id="nextcase">다음 사건</button>` : ""}</div>`;
+}
+const primaryNo = c => String(c.no).split(/\s|·|\(/)[0];
+const sourceURL = c => c.srcNo ? "https://www.law.go.kr/" + encodeURIComponent(c.mode === "cc" ? "헌재결정례" : "판례") + "/" + encodeURIComponent("(" + c.srcNo + ")")
+  : c.mode === "cc"
+  ? "https://www.law.go.kr/" + encodeURIComponent("헌재결정례") + "/" + encodeURIComponent("(" + primaryNo(c) + ")")
+  : "https://www.law.go.kr/LSW/precInfoP.do?evtNo=" + encodeURIComponent(primaryNo(c));
+function sourceHTML(c) {
+  const d = c.mode === "sc" && kindObj(c).form === "d";
+  const cite = c.mode === "cc"
+    ? `헌법재판소 ${c.date} 선고 ${c.no} ${c.bench || "전원재판부"} 결정`
+    : `대법원 ${c.date} ${d ? "자" : "선고"} ${c.no} ${c.bench ? "" : "전원합의체 "}${d ? "결정" : "판결"}`;
+  const multi = primaryNo(c) !== String(c.no) ? ` (병합 사건이라 대표 사건번호 ${primaryNo(c)}의 원문으로 연결됩니다)` : "";
+  return `<b>출처</b> ${esc(cite)} · <a href="${sourceURL(c)}" target="_blank" rel="noopener">국가법령정보센터 원문 보기</a>${esc(multi)}<br>이 화면의 내용은 원문을 수업용으로 요약한 것입니다.`;
 }
 const nextCase = c => { const l = byMode(c.mode).filter(inScope); const i = l.indexOf(c); return l.slice(i + 1).find(x => !saved.rec[x.id]) || l.find(x => !saved.rec[x.id] && x !== c) || null; };
 
