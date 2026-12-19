@@ -1088,7 +1088,6 @@ function cardView(c) {
       rows.push(["계약금 기준 연 수익률", annualReturn]);
       const range = META.marketOfferRanges?.[c.kind];
       if (range) rows.push(["시장 카드 매각 제안가", priceRange(range)]);
-      if (c.down > 0) note = "연 수익률은 (월 현금흐름 × 12) ÷ 계약금이에요.";
     }
   } else if (c.type === "split" || c.type === "capitalReduction" || c.type === "delist") {
     const event = { split: "주식 분할", capitalReduction: "감자", delist: "상장 폐지" }[c.type];
