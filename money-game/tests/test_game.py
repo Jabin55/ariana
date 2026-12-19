@@ -272,6 +272,12 @@ def test_rolling_waits_for_exactly_one_card_from_the_correct_deck(landing, deck,
     assert actor["cash"] == cash - (10 if deck == "spend" else 0)
     with pytest.raises(GameError):
         room.act(actor["id"], draw)
+    if deck == "small":
+        room.act(actor["id"], {"type": "endTurn"})
+        assert room.current is other and not actor["stocks"]
+    elif deck == "big":
+        with pytest.raises(GameError):
+            room.act(actor["id"], {"type": "endTurn"})
 
 
 def test_host_advancing_an_absent_player_applies_their_expense():
@@ -461,7 +467,8 @@ def test_stock_sell_by_other_player_and_market_sale():
     assert b["cash"] == cash + 8000 and not b["assets"]
 
 
-def test_stock_card_stays_open_until_other_connected_shareholders_respond():
+@pytest.mark.parametrize("pass_before_end", [True, False])
+def test_stock_card_stays_open_until_other_connected_shareholders_respond(pass_before_end):
     room = make_room(n=4)
     buyer, seller, holder, offline = room.players
     for player in (buyer, seller, holder):
@@ -476,8 +483,9 @@ def test_stock_card_stays_open_until_other_connected_shareholders_respond():
     action = {"tradeId": trade["id"]}
     assert set(trade["waiting"]) == {seller["id"], holder["id"]}
     assert 0 < trade["remainingMs"] <= 20_000 and offline["id"] not in trade["waiting"]
-    room.act(buyer["id"], {"type": "pass"})
-    with pytest.raises(GameError):
+    if pass_before_end:
+        room.act(buyer["id"], {"type": "pass"})
+    with pytest.raises(GameError, match="주식 매도 여부"):
         room.act(buyer["id"], {"type": "endTurn"})
     with pytest.raises(GameError):
         room.act(room.host_id, {"type": "forceSkip"})

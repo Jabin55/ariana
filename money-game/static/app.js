@@ -147,7 +147,10 @@ function connect() {
       const revealJob = m.state.status === "drawing" &&
         !S?.players.find((p) => p.id === m.you)?.jobName &&
         m.state.players.find((p) => p.id === m.you)?.jobName;
-      if (S?.code !== m.state.code || S?.stockTrade?.id !== m.state.stockTrade?.id) delete inputs.sellQty;
+      if (S?.code !== m.state.code || S?.stockTrade?.id !== m.state.stockTrade?.id) {
+        delete inputs.buyQty;
+        delete inputs.sellQty;
+      }
       stockSaleEndsAt = performance.now() + (m.state.stockTrade?.remainingMs || 0);
       noteLedger(m.state, m.you);
       playGameSound(S, m.state);
@@ -940,6 +943,8 @@ function boardView(m, myTurn) {
   const wideRows = slots / 2 + 2 - wideColumns;
   const fastCells = fast ? perimeter(wideColumns, wideRows) : null;
   const heading = fast ? "패스트트랙" : "쳇바퀴";
+  const canEndTurn = ["end", "dealDone", "market", "fastAction"].includes(S.phase)
+    || (S.phase === "deal" && S.card?.type === "stock");
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("div", { class: "track-title" },
@@ -970,7 +975,7 @@ function boardView(m, myTurn) {
           h("div", { class: "board-dice-slot" }, boardDice(m, myTurn)),
           h("button", {
             id: "end-turn", type: "button", class: "btn primary",
-            disabled: !myTurn || !["end", "dealDone", "market", "fastAction"].includes(S.phase) || Boolean(S.stockTrade?.waiting.length) || Boolean(S.calcChecks?.[S.turn]),
+            disabled: !myTurn || !canEndTurn || Boolean(S.stockTrade?.waiting.length) || Boolean(S.calcChecks?.[S.turn]),
             onclick: () => send("endTurn"),
           }, "차례 끝내기")),
         !fast && boardDecks(),
@@ -1240,15 +1245,14 @@ function centerView(myTurn) {
       return out;
     case "deal":
       if (c.type === "stock") {
-        const q = Number(inputs.buyQty) || 0;
-        // [주식 수 입력칸] [사기 (금액, 대출 금액)] [안 사기]를 한 줄에 나란히 둔다.
-        const cost = q * c.price;
+        const qty = Number(inputs.buyQty);
+        const validQty = Number.isInteger(qty) && qty >= 1 && qty <= 100_000;
+        const cost = validQty ? qty * c.price : 0;
         const loan = Math.max(0, Math.ceil((cost - m.cash) / META.bankUnit) * META.bankUnit);
-        A.push(h("div", { class: "stock-buy-wrap" }, h("div", { class: "stock-buy" },
-          input("buyQty", { type: "number", min: 1, step: 1, placeholder: "주식 수", "aria-label": "살 주식 수", oninput: () => render() }),
-          h("button", { id: "buy-stock", class: "btn good", disabled: q <= 0, onclick: () => send("buy", { qty: q }) },
-            q > 0 ? `사기 (${won(cost)}${loan > 0 ? `, 대출 ${won(loan)}` : ""})` : "사기"),
-          h("button", { id: "pass-stock", class: "btn", onclick: () => send("pass") }, "안 사기"))),
+        A.push(h("div", { class: "stock-buy" },
+          input("buyQty", { type: "number", min: 1, max: 100_000, step: 1, placeholder: "주식 수", "aria-label": "살 주식 수", oninput: render }),
+          h("button", { id: "buy-stock", class: "btn good", disabled: !validQty, onclick: () => send("buy", { qty }) }, "사기")),
+          validQty && h("div", { class: "small" }, `매수 금액 ${won(cost)}${loan > 0 ? ` · 대출 ${won(loan)}` : ""}`),
           h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(Math.round(m.cash * 10_000) / Math.round(c.price * 10_000))).toLocaleString()}주`));
       } else {
         A.push(h("div", { class: "row" },
@@ -1256,13 +1260,6 @@ function centerView(myTurn) {
           h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
       }
       break;
-    case "dealDone": {
-      const waiting = S.stockTrade?.waiting.length || 0;
-      if (waiting) A.push(h("div", { class: "muted small", role: "status" },
-        `주식을 가진 참가자 ${waiting}명의 응답을 기다리는 중이에요. `,
-        h("b", { "data-stock-sale-clock": true }, stockSaleCountdown())));
-      break;
-    }
     case "charity": {
       const amt = Math.round(m.calc.income * 0.1);
       A.push(h("p", {}, `총수입의 10%(${won(amt)})를 기부하면 다음 3번은 주사위를 2개까지 굴릴 수 있어요.`),
@@ -1277,6 +1274,12 @@ function centerView(myTurn) {
         m.cash < c.cost && h("div", { class: "neg small" }, `현금이 ${won(c.cost - m.cash)} 부족해요.`));
       break;
     }
+  }
+  const waiting = S.stockTrade?.waiting.length || 0;
+  if (waiting && c?.type === "stock" && ["deal", "dealDone"].includes(S.phase)) {
+    A.push(h("div", { class: "muted small", role: "status" },
+      `주식을 가진 참가자 ${waiting}명의 응답을 기다리는 중이에요. `,
+      h("b", { "data-stock-sale-clock": true }, stockSaleCountdown())));
   }
   if (A.length) out.push(h("div", { class: "actions" }, A));
   return out;

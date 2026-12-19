@@ -1059,7 +1059,10 @@ class Room:
 
     # 차례 넘기기
     def _a_end_turn(self, p, a, is_host):
-        self._need_turn(p, "end", "dealDone", "market", "fastAction")
+        allowed_phases = ("end", "dealDone", "market", "fastAction")
+        if self.phase == "deal" and self.card and self.card["type"] == "stock":
+            allowed_phases += ("deal",)
+        self._need_turn(p, *allowed_phases)
         if p["id"] in self.calc_checks:
             raise GameError(f"먼저 바뀐 {self.calc_checks[p['id']]['label']}을 계산해 입력하세요.")
         self._next_turn()
