@@ -172,7 +172,8 @@ function seatsHTML(c) {
   for (; n < total; n++) seats += `<span class="seat v" title="공석"></span>`;
   const vt = R.votes.map(([l, k], gi) => `<span><i style="background:${colors[gi] || colors[2]}"></i>${esc(l)} ${k}명</span>`).join("") +
     (R.vacant ? `<span><i style="border:2px dashed var(--line)"></i>공석 ${R.vacant}</span>` : "");
-  return `<div class="seats" role="img" aria-label="${M.who} 의견 분포">${seats}</div><div class="vt">${vt}</div>`;
+  return `<div class="seats" role="img" aria-label="${M.who} 의견 분포">${seats}</div><div class="vt">${vt}</div>` +
+    (R.voteNote ? `<p class="hint">${esc(R.voteNote)}</p>` : "");
 }
 
 function stepVerdict(c) {
