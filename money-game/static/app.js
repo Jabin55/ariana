@@ -142,7 +142,7 @@ function connect() {
       if (S?.code === m.state.code && ME === m.you && S.version > m.state.version) return;
       if (!S || S.status !== m.state.status) endHidden = false;
       if (m.state.status === "drawing" && (S?.status !== "drawing" || S?.code !== m.state.code)) {
-        previewJobCards();
+        previewJobCards(m.state.code);
       }
       const revealJob = m.state.status === "drawing" &&
         !S?.players.find((p) => p.id === m.you)?.jobName &&
@@ -168,12 +168,23 @@ function connect() {
     setTimeout(connect, wait);
   };
 }
-function previewJobCards() {
+function previewJobCards(code) {
   clearTimeout(jobDrawTimer);
   jobDrawStage = "preview";
   jobDrawTimer = setTimeout(() => {
+    if (S?.code !== code || S.status !== "drawing") return;
     jobDrawStage = "shuffle";
-    jobShuffleStartedAt = performance.now();
+    const startedAt = performance.now();
+    jobShuffleStartedAt = startedAt;
+    // 카드를 뒤집고, 모으고, 다시 펼치는 시점에 소리를 낸다.
+    for (const offset of [0, 0.23, 0.43, 0.76]) {
+      const delay = JOB_SHUFFLE_MS * offset;
+      setTimeout(() => {
+        if (S?.code === code && S.status === "drawing" && jobDrawStage === "shuffle" &&
+            jobShuffleStartedAt === startedAt && performance.now() - startedAt < delay + 180 &&
+            !me()?.jobName) playSound("shuffle");
+      }, delay);
+    }
     render();
     jobDrawTimer = setTimeout(() => {
       jobDrawStage = "choose";
@@ -239,12 +250,36 @@ function tone(freq, start, dur, vol = 0.12, type = "sine", startAt = audioCtx.cu
   osc.start(t); osc.stop(end);
   return end;
 }
+function noiseBuffer(duration) {
+  const buffer = audioCtx.createBuffer(1, Math.ceil(audioCtx.sampleRate * duration), audioCtx.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
+function playCardShuffle() {
+  const duration = 0.07;
+  const rustle = noiseBuffer(duration);
+  const startAt = audioCtx.currentTime;
+  for (const [offset, frequency, volume] of [[0, 1600, 0.22], [0.034, 2250, 0.29], [0.07, 1850, 0.17]]) {
+    const t = startAt + offset;
+    const source = audioCtx.createBufferSource();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    source.buffer = rustle;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(frequency, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    source.connect(filter).connect(gain).connect(audioCtx.destination);
+    source.start(t);
+  }
+}
+
 function playFireworks(startAt) {
   const duration = 0.24;
-  const burst = audioCtx.createBuffer(1, Math.ceil(audioCtx.sampleRate * duration), audioCtx.sampleRate);
-  const samples = burst.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-
+  const burst = noiseBuffer(duration);
   for (const [offset, volume, cutoff] of [[0, 0.46, 1400], [0.12, 0.32, 2100], [0.28, 0.38, 2800]]) {
     const t = startAt + offset;
     const source = audioCtx.createBufferSource();
@@ -269,8 +304,8 @@ function playFireworks(startAt) {
 function playSound(kind) {
   if (!soundOn) return;
   if (!audioIsRunning()) {
-    // 주사위, 발소리, 폭죽은 나중에 재생하면 이미 진행한 애니메이션과 어긋난다.
-    if (!["dice", "step", "fireworks"].includes(kind)) {
+    // 애니메이션에 맞춘 소리는 나중에 재생하지 않는다.
+    if (!["dice", "step", "fireworks", "shuffle"].includes(kind)) {
       audioResume?.then(() => { if (audioIsRunning()) playSound(kind); });
     }
     return;
@@ -284,7 +319,8 @@ function playSound(kind) {
     } else if (kind === "step") stepSoundEnd = tone(760, 0, 0.035, 0.14, "triangle");
     else if (kind === "fireworks") {
       fireworksSoundEnd = playFireworks(Math.max(audioCtx.currentTime, stepSoundEnd, fireworksSoundEnd));
-    } else if (kind === "card") tone(620, 0, 0.12, 0.16, "triangle");
+    } else if (kind === "shuffle") playCardShuffle();
+    else if (kind === "card") tone(620, 0, 0.12, 0.16, "triangle");
     else if (kind === "finish") [523, 659, 784].forEach((freq, i) => tone(freq, i * 0.12, 0.16, 0.17));
     else tone(880, 0, 0.07, 0.09);
   } catch { /* 소리를 낼 수 없는 브라우저는 조용히 넘어간다 */ }
@@ -635,7 +671,8 @@ function lobbyView() {
     h("div", { class: "panel" },
       h("div", { class: "lobby-roster-heading" },
         h("h3", {}, `접속자 목록 (${S.players.length}명)`),
-        canAddNpc && h("button", { class: "btn", onclick: () => send("addNpc") }, "NPC 추가")),
+        h("div", { class: "row" }, soundToggle(),
+          canAddNpc && h("button", { class: "btn", onclick: () => send("addNpc") }, "NPC 추가"))),
       h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
         h("span", { class: "dot", style: { background: p.color } }),
         h("b", {}, p.name), p.id === ME && h("span", { class: "muted small" }, "(나)"),
@@ -698,7 +735,8 @@ function jobDrawView() {
         ],
     ),
     h("section", { class: "panel job-roster", "aria-labelledby": "job-roster-heading" },
-      h("h3", { id: "job-roster-heading" }, `직업 확인 (${ready}/${S.players.length}명)`),
+      h("div", { class: "lobby-roster-heading" },
+        h("h3", { id: "job-roster-heading" }, `직업 확인 (${ready}/${S.players.length}명)`), soundToggle()),
       h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
         h("span", { class: "dot", style: { background: p.color } }),
         h("b", {}, p.name),
@@ -722,7 +760,7 @@ function spectatorJobDrawView() {
       h("p", { class: "muted" }, "관전 모드: 참가자들이 각자 화면에서 직업 카드를 고르고 있어요."),
       h("p", { class: "job-result" }, h("strong", {}, `${ready} / ${S.players.length}명 확인`))),
     h("section", { class: "panel job-roster" },
-      h("h3", {}, "참가자"),
+      h("div", { class: "lobby-roster-heading" }, h("h3", {}, "참가자"), soundToggle()),
       h("ul", { class: "plist" }, S.players.map((p) => h("li", {},
         h("span", { class: "dot", style: { background: p.color } }), h("b", {}, p.name),
         p.isNpc && h("span", { class: "badge" }, "NPC"),
