@@ -175,3 +175,5 @@ a{color:inherit}
 
 /* 본문 문구: 가로 폭을 끝까지 채우고 양쪽 정렬 */
 p,li,.t,.issue,.law,.fb,.hint,.note,.lead,.card .t,.side li,.steps span{text-align:justify;text-justify:inter-character}
+
+.pager{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}.pager span{font-size:14px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;color:var(--soft)}.pager span.on{background:var(--robe);border-color:var(--robe);color:#fff}

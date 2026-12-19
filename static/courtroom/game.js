@@ -20,7 +20,7 @@ let saved = { rec: {} };
 try { saved = JSON.parse(localStorage.getItem(KEY)) || saved; } catch (e) {}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
 
-let S = { view: "home", mode: null, form: null, kind: null, id: null, step: 0, maxStep: 0, v: null, r: null, order: null };
+let S = { view: "home", mode: null, form: null, kind: null, id: null, step: 0, rp: 0, maxStep: 0, v: null, r: null, order: null };
 
 const app = document.getElementById("app");
 const $ = (s, el = document) => el.querySelector(s);
@@ -129,7 +129,7 @@ function viewHome() {
     <section class="wrap how">
       <h2>한 사건은 네 단계로 진행됩니다</h2>
       <div class="steps">
-        <div><b>사건 기록</b><span>사실관계, 관련 법조문, 쟁점을 검토합니다.</span></div>
+        <div><b>사건 기록</b><span>관련 법조문을 먼저 읽고, 다음 화면에서 사건 개요와 쟁점을 검토합니다.</span></div>
         <div><b>변론</b><span>청구인·원고와 상대방의 주장을 비교합니다.</span></div>
         <div><b>평의</b><span>결론(주문)과 그 핵심 이유를 고릅니다.</span></div>
         <div><b>선고</b><span>실제 주문, 의견 분포, 다수·반대의견을 확인합니다.</span></div>
@@ -226,18 +226,21 @@ function tabs() {
 }
 
 function stepRecord(c) {
-  return `<span class="kind">${esc(MODES[c.mode].court)} · ${esc(c.kind)} · 사건번호는 선고 때 공개</span>
+  const head = `<span class="kind">${esc(MODES[c.mode].court)} · ${esc(c.kind)} · 사건번호는 선고 때 공개</span>
     <h1>${esc(c.title)}</h1><p class="topic">${esc(c.topic)}</p>
-    <h2>사건 개요</h2><ol>${c.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ol>
-    <h2>관련 법조문</h2><div class="law">${esc(c.law)}</div>
+    <p class="pager" aria-label="사건 기록 ${S.rp + 1}/2쪽"><span${S.rp === 0 ? ' class="on"' : ""}>① 관련 법조문</span><span${S.rp === 1 ? ' class="on"' : ""}>② 사건 개요와 쟁점</span></p>`;
+  if (!S.rp) return head + `<h2>관련 법조문</h2><div class="law">${esc(c.law)}</div>
+    <p class="hint">이 사건에 적용되는 조문입니다. 먼저 읽어 두고 다음 화면에서 사건 내용을 확인하세요.</p>
+    <div class="next"><button class="btn" data-rp="1">사건 개요 보기</button></div>`;
+  return head + `<h2>사건 개요</h2><ol>${c.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ol>
     <h2>쟁점</h2><p class="issue">${esc(c.issue)}</p>
-    <div class="next"><button class="btn" data-go="1">변론 듣기</button></div>`;
+    <div class="next"><button class="btn alt" data-rp="0">법조문 다시 보기</button><button class="btn" data-go="1">변론 듣기</button></div>`;
 }
 function stepArgs(c) {
   return `<span class="kind">${esc(c.title)}</span>
     <h1>양측의 변론</h1><p class="topic">어느 쪽 주장이 헌법과 법률에 더 맞는지 따져 보세요.</p>
     <div class="sides">${c.sides.map(s => `<div class="side"><h3><i></i>${esc(s.who)}</h3><ul>${s.say.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>
-    <div class="next"><button class="btn alt" data-go="0">기록 다시 보기</button><button class="btn" data-go="2">평의실로</button></div>`;
+    <div class="next"><button class="btn alt" data-go="0" data-rp="1">기록 다시 보기</button><button class="btn" data-go="2">평의실로</button></div>`;
 }
 function stepDeliberate(c) {
   const note = { ...TERMS, ...(c.verdictNote || {}) };
@@ -301,7 +304,7 @@ function shuffle(n) { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0;
 function openCase(id) {
   const c = getCase(id); if (!c) return;
   const rec = saved.rec[id];
-  S = { view: "case", mode: c.mode, kind: kindOf(c), form: kindObj(c).form || null, id, step: rec ? 3 : 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
+  S = { view: "case", mode: c.mode, kind: kindOf(c), form: kindObj(c).form || null, id, step: rec ? 3 : 0, rp: 0, maxStep: rec ? 3 : 0, v: rec ? rec.v : null, r: rec ? rec.r : null, order: shuffle(c.reasons.length),
     vorder: c.mode === "sc" ? shuffle(c.verdicts.length) : c.verdicts.map((_, i) => i) };
   render(true);
 }
@@ -333,8 +336,9 @@ app.addEventListener("click", e => {
   else if (t.id === "tokinds") { S.kind = null; S.view = "kinds"; render(true); }
   else if (t.id === "toforms") { S.form = null; S.kind = null; S.view = "forms"; render(true); }
   else if (t.dataset.case) openCase(t.dataset.case);
+  else if (t.dataset.rp !== undefined && t.dataset.go === undefined) { S.rp = +t.dataset.rp; render(true); }
   else if (t.dataset.step !== undefined) { S.step = +t.dataset.step; render(true); }
-  else if (t.dataset.go !== undefined) { S.step = +t.dataset.go; S.maxStep = Math.max(S.maxStep, S.step); render(true); }
+  else if (t.dataset.go !== undefined) { if (t.dataset.rp !== undefined) S.rp = +t.dataset.rp; S.step = +t.dataset.go; S.maxStep = Math.max(S.maxStep, S.step); render(true); }
   else if (t.dataset.v !== undefined) { S.v = t.dataset.v; render(); }
   else if (t.dataset.r !== undefined) { S.r = +t.dataset.r; render(); }
   else if (t.id === "decide") decide();
