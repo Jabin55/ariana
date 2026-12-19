@@ -242,6 +242,7 @@ function playSound(kind) {
   }
   try {
     if (kind === "dice") [0, 0.06, 0.13, 0.21].forEach((s, i) => tone(300 + i * 60, s, 0.06, 0.18, "triangle"));
+    else if (kind === "step") tone(760, 0, 0.035, 0.14, "triangle");
     else if (kind === "card") tone(620, 0, 0.12, 0.16, "triangle");
     else if (kind === "finish") [523, 659, 784].forEach((freq, i) => tone(freq, i * 0.12, 0.16, 0.17));
     else tone(880, 0, 0.07, 0.09);
@@ -745,11 +746,13 @@ function syncMoves() {
 function stepMoves() {
   moveTimer = null;
   if (!S?.players) return;
+  const visibleTrack = (spectating() ? viewedPlayer() : me())?.track || "rat";
   let more = false;
   for (const p of S.players) {
     const s = shownPos[p.id];
     if (!s || s.track !== (p.track || "rat") || s.pos === p.pos) continue;
     s.pos = (s.pos + 1) % trackLength(s.track);
+    if (S.status === "playing" && s.track === visibleTrack) playSound("step");
     if (s.pos !== p.pos) more = true;
   }
   render();
