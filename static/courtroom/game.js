@@ -101,7 +101,7 @@ function viewHome() {
         <div><b>선고</b><span>실제 주문, 의견 분포, 다수·반대의견을 확인합니다.</span></div>
       </div>
       <p class="hint" style="margin-top:18px">채점: 결론이 실제와 같으면 ${PTS.verdict}점, 이유가 다수의견 논리면 ${PTS.maj}점, 반대·소수 측 논리면 ${PTS.dis}점.</p>
-      <p class="note">사건 내용은 수업용으로 요약·단순화했으며, 일부 표현은 판결문을 쉽게 풀어 쓴 것입니다. 정확한 내용은 <a href="https://www.law.go.kr" target="_blank" rel="noopener">국가법령정보센터</a>에서 사건번호로 판결·결정 원문을 확인하세요. 기록은 이 브라우저에만 저장됩니다.</p>
+      <p class="note">사건 내용은 수업용으로 요약·단순화했으며, 일부 표현은 판결문을 쉽게 풀어 쓴 것입니다. 사건번호, 선고일, 결론, 의견 분포는 2026년 12월 판례 요약과 언론 보도로 대조했고, 확인되지 않은 인원수는 싣지 않았습니다. 정확한 내용은 <a href="https://www.law.go.kr" target="_blank" rel="noopener">국가법령정보센터</a>에서 사건번호로 판결·결정 원문을 확인하세요. 기록은 이 브라우저에만 저장됩니다.</p>
     </section>`;
 }
 
@@ -164,7 +164,7 @@ function stepDeliberate(c) {
 
 function seatsHTML(c) {
   const R = c.result, M = MODES[c.mode];
-  if (!R.votes) return `<p class="hint">${esc(R.voteNote || "의견 분포는 공개되지 않았습니다.")}</p>`;
+  if (!R.votes) return `<p class="hint">${esc(R.voteNote || "대법관·재판관별 인원수는 확인된 자료가 없어 표시하지 않았습니다. 판결문 원문에서 확인하세요.")}</p>`;
   const colors = ["var(--seal)", "#7a3a66", "#9a8f96"];
   const total = R.seats || M.seats;
   let seats = "", n = 0;
