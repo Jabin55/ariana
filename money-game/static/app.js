@@ -150,6 +150,7 @@ function connect() {
       if (S?.code !== m.state.code || S?.stockTrade?.id !== m.state.stockTrade?.id) delete inputs.sellQty;
       stockSaleEndsAt = performance.now() + (m.state.stockTrade?.remainingMs || 0);
       noteLedger(m.state, m.you);
+      playGameSound(S, m.state);
       S = m.state; ME = m.you; syncMoves(); render();
       if (revealJob) document.getElementById("confirm-job")?.focus();
     }
@@ -189,10 +190,40 @@ setInterval(() => {
   });
 }, 250);
 
-// ── 효과음: 버튼을 누르면 짧은 소리 (파일 없이 브라우저에서 만든다) ──
+// ── 효과음 ─────────────────────────────────────────────
 const SOUND_KEY = "salary-escape-sound";
 let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
 let audioCtx = null;
+let audioResume = null;
+
+function audioIsRunning() {
+  return soundOn && audioCtx?.state === "running";
+}
+
+function updateSoundToggle(button = document.getElementById("sound-toggle")) {
+  if (!button) return;
+  const playing = audioIsRunning();
+  button.textContent = playing ? "🔊 소리 켜짐" : "🔇 소리 켜기";
+  button.title = playing ? "효과음 끄기" : "효과음 켜기";
+  button.setAttribute("aria-pressed", String(playing));
+}
+
+function unlockSound() {
+  if (!soundOn) return;
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) return;
+  try {
+    audioCtx ||= new Audio();
+    if (audioCtx.state === "running") {
+      updateSoundToggle();
+    } else if (!audioResume) {
+      audioResume = audioCtx.resume()
+        .catch(() => { /* 브라우저가 허용하는 다음 입력에서 다시 시도한다. */ })
+        .finally(() => { audioResume = null; updateSoundToggle(); });
+    }
+  } catch { /* 오디오를 사용할 수 없는 기기에서도 게임을 진행한다. */ }
+}
+
 function tone(freq, start, dur, vol = 0.12, type = "sine") {
   const t = audioCtx.currentTime + start;
   const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
@@ -205,24 +236,45 @@ function tone(freq, start, dur, vol = 0.12, type = "sine") {
 }
 function playSound(kind) {
   if (!soundOn) return;
+  if (!audioIsRunning()) {
+    audioResume?.then(() => { if (audioIsRunning()) playSound(kind); });
+    return;
+  }
   try {
-    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    if (kind === "dice") [0, 0.06, 0.13, 0.21].forEach((s, i) => tone(300 + i * 60, s, 0.05, 0.1, "triangle"));
-    else tone(880, 0, 0.07);
+    if (kind === "dice") [0, 0.06, 0.13, 0.21].forEach((s, i) => tone(300 + i * 60, s, 0.06, 0.18, "triangle"));
+    else if (kind === "card") tone(620, 0, 0.12, 0.16, "triangle");
+    else if (kind === "finish") [523, 659, 784].forEach((freq, i) => tone(freq, i * 0.12, 0.16, 0.17));
+    else tone(880, 0, 0.07, 0.09);
   } catch { /* 소리를 낼 수 없는 브라우저는 조용히 넘어간다 */ }
 }
+
+function playGameSound(previous, next) {
+  if (!previous || previous.code !== next.code || previous.status !== "playing") return;
+  if (next.status === "ended") playSound("finish");
+  else if (next.rollId > previous.rollId && next.dice.length) playSound("dice");
+  else if (next.card && (!previous.card || next.turn !== previous.turn)) playSound("card");
+}
+
 document.addEventListener("click", (e) => {
-  const btn = e.target.closest("button");
-  if (!btn || btn.disabled || btn.id === "sound-toggle") return;
-  playSound(btn.closest(".board-dice-slot") ? "dice" : "click");
+  if (!e.isTrusted) return;
+  const btn = e.target.closest?.("button");
+  if (btn?.id === "sound-toggle") return;
+  unlockSound();
+  if (btn && !btn.disabled && !btn.closest(".board-dice-slot, .track-decks")) playSound("click");
 }, true);
 function soundToggle() {
-  return h("button", {
-    id: "sound-toggle", type: "button", class: "btn tiny", title: soundOn ? "효과음 끄기" : "효과음 켜기",
-    "aria-pressed": String(soundOn),
-    onclick: () => { soundOn = !soundOn; localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); playSound("click"); render(); },
-  }, soundOn ? "🔊 소리" : "🔇 소리");
+  const button = h("button", {
+    id: "sound-toggle", type: "button", class: "btn tiny",
+    onclick: () => {
+      soundOn = !audioIsRunning();
+      localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
+      unlockSound();
+      playSound("click");
+      updateSoundToggle();
+    },
+  });
+  updateSoundToggle(button);
+  return button;
 }
 
 // ── 그리기 ────────────────────────────────────────────
