@@ -14,11 +14,34 @@ async function showList() {
       box.replaceChildren(h("p", { class: "muted" }, "아직 볼 수 있는 수업 자료가 없어요."));
       return;
     }
-    box.replaceChildren(...classes.map((c) => h("a", { class: "card material-item", href: `/live/materials?class=${c.id}` },
+    // 강좌별 필터: 목록에 있는 강좌만 고른다 (강좌가 없는 수업은 '기타 수업')
+    const courses = [];
+    for (const c of classes) {
+      const key = c.course_id ? String(c.course_id) : "none";
+      if (!courses.some((x) => x.key === key)) courses.push({ key, title: c.course_id ? c.course_title || "강좌" : "기타 수업" });
+    }
+    let pick = qs.get("course") || "all";
+    if (pick !== "all" && !courses.some((x) => x.key === pick)) pick = "all";
+    const draw = () => {
+      const shown = classes.filter((c) => pick === "all" || (c.course_id ? String(c.course_id) : "none") === pick);
+      box.replaceChildren(...shown.map(card));
+    };
+    if (courses.length > 1) {
+      const sel = h("select", { "aria-label": "강좌 선택", onchange: (e) => { pick = e.target.value; draw(); } },
+        h("option", { value: "all" }, `전체 강좌 (${classes.length})`),
+        ...courses.map((x) => h("option", { value: x.key },
+          `${x.title} (${classes.filter((c) => (c.course_id ? String(c.course_id) : "none") === x.key).length})`)));
+      sel.value = pick;
+      $("#m-filter").replaceChildren(h("label", { class: "muted" }, "강좌"), sel);
+      $("#m-filter").hidden = false;
+    }
+    draw();
+    return;
+    function card(c) { return h("a", { class: "card material-item", href: `/live/materials?class=${c.id}` },
       h("div", { class: "muted", style: "font-size:0.85rem" }, `${c.date.replaceAll("-", ".")}${c.course_title ? ` · ${c.course_title}` : ""}${c.live ? " · 진행 중" : ""}`),
       h("strong", {}, c.title),
       h("div", { class: "muted", style: "font-size:0.85rem" },
-        [c.files ? `📄 자료 ${c.files}개` : "", c.whiteboard ? "🖊️ 화이트보드" : "", c.removed ? `🗑 파기된 자료 ${c.removed}개` : ""].filter(Boolean).join(" · ")))));
+        [c.files ? `📄 자료 ${c.files}개` : "", c.whiteboard ? "🖊️ 화이트보드" : "", c.removed ? `🗑 파기된 자료 ${c.removed}개` : ""].filter(Boolean).join(" · "))); }
   } catch (err) {
     if (err.status === 401) location.replace("/live?login=1");
     $("#m-error").textContent = err.message;
