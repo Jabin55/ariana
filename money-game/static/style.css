@@ -319,16 +319,23 @@ h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; }
 #deck-big, .card.big {
   --deck-face: #a14a07; --deck-edge: #78350f; --deck-tint: #fef3c7;
 }
+#claim-payday {
+  --deck-face: #16733d; --deck-edge: #0d482b; --deck-outline: #a3ee94;
+  min-height: 44px;
+}
 .track-decks .deck-button {
-  min-width: 0; padding: 4px 3px; border: 1px solid #ffffff70; border-radius: 8px;
+  min-width: 0; padding: 4px 3px;
+}
+.track-decks .deck-button, #claim-payday {
+  border: 1px solid var(--deck-outline, #ffffff70); border-radius: 8px;
   background: linear-gradient(160deg, var(--deck-face), var(--deck-edge));
   box-shadow: inset 0 1px #ffffff50, inset 0 -3px #0003;
   color: #fff; font-size: clamp(.875rem, 2.5cqi, 1.1rem); font-weight: 750;
   line-height: 1.2; text-align: center;
 }
-.track-decks .deck-button:hover:not(:disabled) { border-color: #fff; }
-.track-decks .deck-button:active:not(:disabled) { box-shadow: inset 0 2px 4px #0004; }
-.track-decks .deck-button:focus-visible { outline: 2px solid #f9df88; outline-offset: 2px; }
+.track-decks .deck-button:hover:not(:disabled), #claim-payday:hover { border-color: #fff; }
+.track-decks .deck-button:active:not(:disabled), #claim-payday:active { box-shadow: inset 0 2px 4px #0004; }
+.track-decks .deck-button:focus-visible, #claim-payday:focus-visible { outline: 2px solid #f9df88; outline-offset: 2px; }
 .space {
   grid-row: var(--compact-row); grid-column: var(--compact-col);
   min-width: 0; display: flex; flex-direction: column;
