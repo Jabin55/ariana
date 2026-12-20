@@ -275,22 +275,31 @@ def test_rolling_waits_for_exactly_one_card_from_the_correct_deck(landing, deck,
     if deck == "small":
         room.act(actor["id"], {"type": "endTurn"})
         assert room.current is other and not actor["stocks"]
-    elif deck == "big":
-        with pytest.raises(GameError):
-            room.act(actor["id"], {"type": "endTurn"})
 
 
-def test_land_offer_can_end_turn_without_buying():
+@pytest.mark.parametrize("deck,kind,can_end", [
+    ("small", "land", True), ("small", "oneroom", True), ("small", "villa", True),
+    ("small", "condo_2_1", True), ("small", "house_3_2", True), ("big", "multi", True),
+    ("big", "shop", True), ("big", "parking", True),
+    ("small", "gold", False), ("small", "vending", False), ("big", "cafe", False),
+])
+def test_ending_turn_from_asset_offer(deck, kind, can_end):
     room = make_room(n=2)
     player, other = room.players
-    land = next(card for card in D.SMALL_DEALS if card.get("kind") == "land")
-    room.decks["small"].pile = [dict(land)]
+    cards = D.SMALL_DEALS if deck == "small" else D.BIG_DEALS
+    offer = next(card for card in cards if card.get("kind") == kind)
+    room.decks[deck].pile = [dict(offer)]
     player["pos"] = 1
     room.phase = "drawCard"
     before = player["cash"], player["bankLoan"], list(player["assets"])
 
-    room.act(player["id"], {"type": "drawCard", "deck": "small"})
-    assert room.phase == "deal" and room.card["kind"] == "land"
+    room.act(player["id"], {"type": "drawCard", "deck": deck})
+    assert room.phase == "deal" and room.card["kind"] == kind
+    if not can_end:
+        with pytest.raises(GameError):
+            room.act(player["id"], {"type": "endTurn"})
+        assert room.current is player and room.card["kind"] == kind
+        return
     room.act(player["id"], {"type": "endTurn"})
 
     assert room.current is other and room.card is None

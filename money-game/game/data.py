@@ -207,6 +207,8 @@ BIG_DEALS = [
      "text": "임대 중인 다가구주택이 경매에 나왔어요. 다른 다가구 매물보다 매입 부담이 낮고, 인수 뒤 설비 상태를 점검해야 해요."},
 ]
 
+REAL_ESTATE_KINDS = ("oneroom", "villa", "land", "multi", "shop", "parking", "condo_2_1", "house_3_2")
+
 KIND_NAMES = {
     "oneroom": "원룸 오피스텔", "villa": "투룸 빌라", "land": "토지", "vending": "자판기·기계",
     "gold": "금", "multi": "다가구주택", "shop": "상가", "cafe": "카페·음식점", "carwash": "세차장",

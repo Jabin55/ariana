@@ -941,6 +941,10 @@ function boardDecks() {
     }, label)));
 }
 
+function isRealEstateOffer(card) {
+  return card?.type === "asset" && META.realEstateKinds.includes(card.kind);
+}
+
 function boardView(m, myTurn) {
   const track = m.track || "rat";
   const fast = track === "fast";
@@ -958,7 +962,7 @@ function boardView(m, myTurn) {
   const heading = fast ? "패스트트랙" : "쳇바퀴";
   const card = S.card;
   const canEndTurn = ["end", "dealDone", "market", "fastAction"].includes(S.phase)
-    || (S.phase === "deal" && (card?.type === "stock" || (card?.type === "asset" && card.kind === "land")));
+    || (S.phase === "deal" && (card?.type === "stock" || isRealEstateOffer(card)));
   return h("section", { class: `track-panel track-${track}`, "aria-labelledby": "track-heading" },
     h("header", { class: "track-header" },
       h("div", { class: "track-title" },
@@ -1270,14 +1274,15 @@ function centerView(myTurn) {
           h("button", { id: "buy-stock", class: "btn good", disabled: !validQty, onclick: () => send("buy", { qty }) }, "사기")),
           validQty && h("div", { class: "small" }, `매수 금액 ${won(cost)}${loan > 0 ? ` · 대출 ${won(loan)}` : ""}`),
           h("div", { class: "muted small" }, `현금으로 살 수 있는 최대: ${Math.max(0, Math.floor(Math.round(m.cash * 10_000) / Math.round(c.price * 10_000))).toLocaleString()}주`));
-      } else {
-        const land = c.kind === "land";
-        const loan = land ? automaticLoanAmount(c.down, m.cash) : 0;
-        const label = land ? (loan > 0 ? `사기 (예상 자동 대출 ${won(loan)})` : "사기")
-          : `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`;
+      } else if (isRealEstateOffer(c)) {
+        const loan = automaticLoanAmount(c.down, m.cash);
+        const label = loan > 0 ? `사기 (예상 자동 대출 ${won(loan)})` : "사기";
         A.push(h("div", { class: "row" },
-          h("button", { class: "btn good big", onclick: () => send("buy") }, label),
-          !land && h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
+          h("button", { class: "btn good big", onclick: () => send("buy") }, label)));
+      } else {
+        A.push(h("div", { class: "row" },
+          h("button", { class: "btn good big", onclick: () => send("buy") }, `사기 (계약금 ${won(c.down)}${loanNote(c.down)})`),
+          h("button", { class: "btn big", onclick: () => send("pass") }, "안 사기")));
       }
       break;
     case "charity": {

@@ -1062,7 +1062,7 @@ class Room:
         allowed_phases = ("end", "dealDone", "market", "fastAction")
         card = self.card or {}
         if self.phase == "deal" and (card.get("type") == "stock"
-                                     or (card.get("type") == "asset" and card.get("kind") == "land")):
+                                     or (card.get("type") == "asset" and card.get("kind") in D.REAL_ESTATE_KINDS)):
             allowed_phases += ("deal",)
         self._need_turn(p, *allowed_phases)
         if p["id"] in self.calc_checks:
